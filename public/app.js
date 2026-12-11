@@ -880,7 +880,9 @@ function pileHtml(kind) {
 }
 
 function playerHtml(p) {
-  const pending = state.pending;
+  // Hold back the bust until its animation has played.
+  if (p.status === 'busted' && bustHold.has(p.id)) p = { ...p, status: 'active' };
+  const pending = pendingHeld() ? null : state.pending;
   const eligible = !!pending && pending.eligible.includes(p.id);
   const canChoose = !!pending && pending.actorId === me?.playerId;
   const targetable = eligible && canChoose;
@@ -986,6 +988,27 @@ function statusFor(p) {
 }
 
 function turnPanelHtml() {
+  if (pendingHeld()) {
+    const held = state.pending;
+    return `
+    <div class="turn-panel pending">
+      <div class="pending-card">${cardHtml(held.card)}</div>
+      <div class="turn-main">
+        <div class="turn-kicker"><span class="dot-live"></span> Flipping</div>
+        <h2 class="turn-title">Drawing…</h2>
+      </div>
+    </div>`;
+  }
+  if (resultsHeld()) {
+    return `
+    <div class="turn-panel">
+      <div class="turn-main">
+        <div class="turn-kicker"><span class="dot-live"></span> Flipping</div>
+        <h2 class="turn-title">Drawing…</h2>
+      </div>
+      <div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> Drawing…</span></div>
+    </div>`;
+  }
   const pending = state.pending;
   if (pending) {
     const actor = playerById(pending.actorId);
@@ -1266,6 +1289,7 @@ function leaveBody() {
 
 function resultsSectionHtml() {
   if (!state || (state.phase !== 'roundEnd' && state.phase !== 'gameEnd')) return '';
+  if (resultsHeld()) return '';
   const isGameEnd = state.phase === 'gameEnd';
   const winner = isGameEnd ? playerById(state.winners?.[0]) : null;
   const sorted = [...state.players].sort(
@@ -1393,9 +1417,37 @@ function resultsActionsHtml() {
 
 let fxQueue = [];
 let fxDraining = false;
+// Players whose bust has been received but whose bust animation hasn't played
+// yet. Their BUST styling is held back until the draw animation finishes.
+const bustHold = new Set();
+
+function fxActive() {
+  return fxDraining || fxQueue.length > 0;
+}
+
+// While animations are still playing, the consequences of the draw (a target
+// prompt, the round results) stay hidden so the table reads in order.
+function pendingHeld() {
+  return !!state?.pending && fxActive();
+}
+
+function resultsHeld() {
+  return !!state && (state.phase === 'roundEnd' || state.phase === 'gameEnd') && fxActive();
+}
+
+function onFxIdle() {
+  const needsRender =
+    bustHold.size > 0 ||
+    !!state?.pending ||
+    state?.phase === 'roundEnd' ||
+    state?.phase === 'gameEnd';
+  bustHold.clear();
+  if (needsRender && ui.screen === 'game') render();
+}
 
 function enqueueEventFx(events) {
   fxQueue.push(...events);
+  for (const ev of events) if (ev.type === 'bust' && ev.playerId) bustHold.add(ev.playerId);
   if (fxQueue.length > 24) fxQueue.splice(0, fxQueue.length - 24);
   // Start after the next paint so the freshly rendered cards are laid out and
   // the flight can aim at their real positions.
@@ -1404,14 +1456,23 @@ function enqueueEventFx(events) {
 
 function clearEventFx() {
   fxQueue = [];
+  bustHold.clear();
 }
 
 function drainEventFx() {
   if (fxDraining) return;
   const ev = fxQueue.shift();
-  if (!ev) return;
+  if (!ev) {
+    onFxIdle();
+    return;
+  }
   fxDraining = true;
-  const hold = showEventFx(ev);
+  let hold = 0;
+  try {
+    hold = showEventFx(ev);
+  } catch (err) {
+    console.error(err);
+  }
   setTimeout(() => {
     fxDraining = false;
     drainEventFx();
@@ -1608,6 +1669,10 @@ function showEventFx(ev) {
     return 620;
   }
   if (ev.type === 'bust') {
+    // The draw animation before this has finished; now reveal the bust.
+    bustHold.delete(ev.playerId);
+    render();
+    const node = playerNode(ev.playerId);
     node?.classList.add('fx-bust');
     const dup = node?.querySelector('.num-row .card:last-child');
     dup?.classList.add('busting');
@@ -1637,14 +1702,12 @@ function showEventFx(ev) {
   if (ev.type === 'flipThree') {
     if (node) {
       node.classList.add('fx-flipthree');
-      const zone = node.querySelector('.cards-zone');
-      for (let i = 0; i < 3; i++) flyCard(null, zone, i * 130, true);
       setTimeout(() => node.classList.remove('fx-flipthree'), 1050);
     }
     glyphFloat(node, '🔄', 3);
     showFlash({ big: 'FLIP 3', label: `<b>${esc(name)}</b> must flip 3 cards`, tone: '' });
     playSound('flipThree');
-    return 1080;
+    return 900;
   }
   if (ev.type === 'secondChance') {
     if (ev.drawn) return 0; // the draw event already shows the card
@@ -1958,7 +2021,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (action === 'choose-target') {
-    if (!state?.pending || state.pending.actorId !== me?.playerId) return;
+    if (!state?.pending || pendingHeld() || state.pending.actorId !== me?.playerId) return;
     const targetId = el.dataset.playerId;
     if (!targetId) return;
     playSound('click');
@@ -2039,6 +2102,7 @@ document.addEventListener('keydown', (e) => {
     if (
       state?.phase === 'roundEnd' &&
       state.hostId === me?.playerId &&
+      !fxActive() &&
       !ui.busy
     ) {
       e.preventDefault();
