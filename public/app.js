@@ -1123,21 +1123,22 @@ function tableFooterHtml() {
 
 function cardHtml(card, extra = '') {
   if (!card) return '';
+  const idAttr = card.id ? ` data-card-id="${esc(card.id)}"` : '';
   if (card.kind === 'number') {
     const [bg, ink] = NUM_COLORS[card.value] || ['#ffd336', '#1a1713'];
     const v = esc(card.value);
-    return `<div class="card num ${extra}" style="--card-bg:${bg};--card-ink:${ink}" aria-label="Number ${v}">
+    return `<div class="card num ${extra}"${idAttr} style="--card-bg:${bg};--card-ink:${ink}" aria-label="Number ${v}">
       <span class="corner tl">${v}</span><span class="big">${v}</span><span class="corner br">${v}</span>
     </div>`;
   }
   if (card.kind === 'modifier') {
     const label = card.value === 'x2' ? '×2' : `+${esc(card.value)}`;
-    return `<div class="card mod ${extra}" aria-label="Modifier ${label}">
+    return `<div class="card mod ${extra}"${idAttr} aria-label="Modifier ${label}">
       <span class="corner tl">${label}</span><span class="big">${label}</span><span class="mod-sub">${card.value === 'x2' ? 'DOUBLE' : 'BONUS'}</span>
     </div>`;
   }
   const meta = ACTION_META[card.value] || ACTION_META.freeze;
-  return `<div class="card action ${meta.cls} ${extra}" aria-label="${esc(meta.label)}">
+  return `<div class="card action ${meta.cls} ${extra}"${idAttr} aria-label="${esc(meta.label)}">
     <span class="act-icon" aria-hidden="true">${meta.icon}</span>
     <span class="act-name">${card.value === 'flipThree' ? 'FLIP 3' : card.value === 'secondChance' ? '2ND CHANCE' : 'FREEZE'}</span>
     <span class="act-sub">ACTION</span>
@@ -1156,18 +1157,19 @@ function extraCardHtml(card) {
 
 function chipHtml(card) {
   if (!card) return '';
+  const idAttr = card.id ? ` data-card-id="${esc(card.id)}"` : '';
   if (card.kind === 'modifier') {
     const label = card.value === 'x2' ? '×2' : `+${esc(card.value)}`;
-    return `<span class="chipcard mod" title="Score modifier ${label}"><b>${label}</b></span>`;
+    return `<span class="chipcard mod"${idAttr} title="Score modifier ${label}"><b>${label}</b></span>`;
   }
   if (card.kind === 'action') {
     if (card.value === 'secondChance') {
-      return `<span class="chipcard sc" title="Second Chance">${icon('check', 'icon')} 2nd chance</span>`;
+      return `<span class="chipcard sc"${idAttr} title="Second Chance">${icon('check', 'icon')} 2nd chance</span>`;
     }
     if (card.value === 'freeze') {
-      return `<span class="chipcard freeze" title="Freeze">❄️ Freeze</span>`;
+      return `<span class="chipcard freeze"${idAttr} title="Freeze">❄️ Freeze</span>`;
     }
-    return `<span class="chipcard flip3" title="Flip Three">🔄 Flip 3</span>`;
+    return `<span class="chipcard flip3"${idAttr} title="Flip Three">🔄 Flip 3</span>`;
   }
   return '';
 }
@@ -1408,7 +1410,9 @@ let fxDraining = false;
 function enqueueEventFx(events) {
   fxQueue.push(...events);
   if (fxQueue.length > 24) fxQueue.splice(0, fxQueue.length - 24);
-  drainEventFx();
+  // Start after the next paint so the freshly rendered cards are laid out and
+  // the flight can aim at their real positions.
+  requestAnimationFrame(() => drainEventFx());
 }
 
 function drainEventFx() {
@@ -1433,12 +1437,26 @@ function playerNode(playerId) {
     : null;
 }
 
-function cardsZone(playerId) {
-  return playerNode(playerId)?.querySelector('.cards-zone') || null;
+function cardNodeById(root, cardId) {
+  if (!root || !cardId) return null;
+  return (
+    [...root.querySelectorAll('[data-card-id]')].find(
+      (el) => el.dataset.cardId === cardId,
+    ) || null
+  );
 }
 
 function drawTargetNode(playerId, card) {
   const node = playerNode(playerId);
+  const id = card?.id;
+  if (id) {
+    const own = cardNodeById(node, id);
+    if (own) return own;
+    const pending = cardNodeById(document.querySelector('.pending-card'), id);
+    if (pending) return pending;
+    const anywhere = cardNodeById(document.querySelector('.players-grid'), id);
+    if (anywhere) return anywhere;
+  }
   if (!node) return null;
   if (card?.kind === 'number') {
     return node.querySelector('.num-row .card:last-child') || node.querySelector('.cards-zone');
@@ -1612,7 +1630,7 @@ function showEventFx(ev) {
       setTimeout(() => node.classList.remove('fx-freeze'), 1100);
     }
     glyphFloat(node, '❄', 7);
-    flyCard(ev.card, cardsZone(ev.playerId));
+    flyCard(ev.card, drawTargetNode(ev.playerId, ev.card));
     ringPulse(node, 'ice');
     showFlash({ card: ev.card, label: `<b>${esc(name)}</b> is frozen`, tone: 'ice' });
     playSound('freeze');
@@ -1649,7 +1667,7 @@ function showEventFx(ev) {
     node?.classList.add('fx-save');
     ringPulse(node, 'green');
     glyphFloat(node, '🍀', 4);
-    flyCard(makeCard('action', 'secondChance'), cardsZone(ev.playerId));
+    flyCard(ev.card || makeCard('action', 'secondChance'), drawTargetNode(ev.playerId, ev.card));
     showFlash({
       card: makeCard('action', 'secondChance'),
       label: `<b>${esc(name)}</b> gets a Second Chance`,
