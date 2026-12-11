@@ -1,0 +1,669 @@
+import express from 'express';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { Server } from 'socket.io';
+import QRCode from 'qrcode';
+import { Game } from './game.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+
+// Pick LAN addresses friends can actually reach. Prefer real Wi-Fi/Ethernet
+// private addresses over APIPA, CGNAT and virtual adapters (Tailscale, Hyper-V,
+// VirtualBox, Docker), which are common on dev machines.
+function lanUrls() {
+  const scored = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    for (const net of list || []) {
+      if (net.family !== 'IPv4' || net.internal) continue;
+      const ip = net.address;
+      if (/^169\.254\./.test(ip)) continue; // APIPA / link-local: unreachable
+      if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip)) continue; // CGNAT / Tailscale
+      const virtual = /vEthernet|tailscale|virtualbox|vmware|hyper-?v|docker|default switch|bridge|local area connection|loopback|wsl|npcap/i.test(name);
+      const wifi = /wi-?fi|wlan|wireless/i.test(name);
+      const ethernet = /ethernet/i.test(name);
+      const privateIp = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip);
+      let score = privateIp ? 20 : 8;
+      if (wifi) score += 30;
+      if (ethernet) score += 10;
+      if (virtual) score -= 50;
+      if (/^192\.168\.56\./.test(ip)) score -= 40; // VirtualBox host-only default
+      scored.push({ url: `http://${ip}:${PORT}`, score });
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const usable = scored.filter((entry) => entry.score > 0);
+  return (usable.length ? usable : scored).map((entry) => entry.url);
+}
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, {
+  serveClient: true,
+  pingInterval: 10000,
+  pingTimeout: 20000,
+});
+
+app.disable('x-powered-by');
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, etag: true, index: 'index.html' }));
+
+app.get('/health', (_req, res) => res.json({ ok: true, rooms: rooms.size }));
+
+app.get('/api/info', (req, res) => {
+  res.json({
+    urls: lanUrls(),
+    local: `http://localhost:${PORT}`,
+    origin: `${req.protocol}://${req.get('host')}`,
+  });
+});
+
+app.get('/api/qr', async (req, res) => {
+  const url = String(req.query.url || '');
+  if (!/^https?:\/\//i.test(url) || url.length > 400) {
+    res.status(400).json({ error: 'Invalid URL' });
+    return;
+  }
+  try {
+    const svg = await QRCode.toString(url, {
+      type: 'svg',
+      margin: 1,
+      width: 260,
+      color: { dark: '#181818', light: '#ffffff' },
+    });
+    res.type('image/svg+xml').set('Cache-Control', 'public, max-age=300').send(svg);
+  } catch {
+    res.status(500).json({ error: 'Could not create QR code' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Rooms
+// ---------------------------------------------------------------------------
+
+/** @type {Map<string, Room>} */
+const rooms = new Map();
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const MAX_PLAYERS = 18;
+const MIN_PLAYERS = 2;
+const ALLOWED_TARGETS = [100, 150, 200, 300];
+const REACTIONS = ['😂', '🔥', '😱', '👏', '❄️', '💥', '🃏', '🤞', '🎉', '😭', '🫠', '🍀'];
+const DISCONNECT_AUTOPLAY_MS = 20000;
+const HOST_TRANSFER_MS = 15000;
+const LOBBY_DROP_MS = 90000;
+
+function randomCode() {
+  let code;
+  let guard = 0;
+  do {
+    code = Array.from({ length: 4 }, () => CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)]).join('');
+    guard++;
+  } while (rooms.has(code) && guard < 200);
+  return code;
+}
+
+function newId(prefix) {
+  return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
+}
+
+function sanitizeName(raw) {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim();
+  return Array.from(cleaned).slice(0, 16).join('');
+}
+
+function makeRoom(hostPlayer) {
+  return {
+    code: randomCode(),
+    hostId: hostPlayer.id,
+    players: [hostPlayer],
+    targetScore: 200,
+    game: null,
+    createdAt: Date.now(),
+    lastActive: Date.now(),
+    autoTimer: null,
+    autoActionAt: null,
+    autoActionFor: null,
+    hostTimer: null,
+    removeTimers: new Map(),
+    lastReaction: 0,
+  };
+}
+
+function findPlayer(room, playerId) {
+  return room.players.find((p) => p.id === playerId) || null;
+}
+
+function connectedPlayers(room) {
+  return room.players.filter((p) => p.connected);
+}
+
+function lobbyState(room) {
+  return {
+    phase: 'lobby',
+    code: room.code,
+    hostId: room.hostId,
+    targetScore: room.targetScore,
+    maxPlayers: MAX_PLAYERS,
+    minPlayers: MIN_PLAYERS,
+    players: room.players.map((p) => ({
+      id: p.id,
+      name: p.name,
+      connected: p.connected,
+      isHost: p.id === room.hostId,
+    })),
+    autoActionAt: null,
+    autoActionFor: null,
+  };
+}
+
+function gameState(room) {
+  const state = room.game.publicState();
+  state.code = room.code;
+  state.hostId = room.hostId;
+  state.maxPlayers = MAX_PLAYERS;
+  for (const p of state.players) {
+    const rp = findPlayer(room, p.id);
+    p.connected = !!(rp && rp.connected);
+    p.isHost = p.id === room.hostId;
+  }
+  state.autoActionAt = room.autoActionAt;
+  state.autoActionFor = room.autoActionFor;
+  return state;
+}
+
+function publicState(room) {
+  return room.game ? gameState(room) : lobbyState(room);
+}
+
+function broadcast(room) {
+  room.lastActive = Date.now();
+  ensureAutoTimer(room);
+  io.to(room.code).emit('state', publicState(room));
+}
+
+function touch(room) {
+  room.lastActive = Date.now();
+}
+
+// ---------------------------------------------------------------------------
+// Host / disconnect timers
+// ---------------------------------------------------------------------------
+
+function scheduleHostCheck(room) {
+  clearTimeout(room.hostTimer);
+  room.hostTimer = null;
+  const host = findPlayer(room, room.hostId);
+  if (host && host.connected) return;
+  if (!connectedPlayers(room).length) return;
+  room.hostTimer = setTimeout(() => {
+    room.hostTimer = null;
+    const currentHost = findPlayer(room, room.hostId);
+    if (currentHost && !currentHost.connected) {
+      const next = connectedPlayers(room)[0];
+      if (next) {
+        room.hostId = next.id;
+        broadcast(room);
+      }
+    }
+  }, HOST_TRANSFER_MS);
+}
+
+function currentActor(room) {
+  const g = room.game;
+  if (!g) return null;
+  if (g.pending) return g.pending.actorId;
+  if (g.phase === 'playing') return g.currentPlayer()?.id || null;
+  return null;
+}
+
+function ensureAutoTimer(room) {
+  const actorId = currentActor(room);
+  const actor = actorId ? findPlayer(room, actorId) : null;
+  const needed = !!(actorId && actor && !actor.connected);
+
+  if (!needed) {
+    clearTimeout(room.autoTimer);
+    room.autoTimer = null;
+    room.autoActionAt = null;
+    room.autoActionFor = null;
+    return;
+  }
+
+  // Keep the existing countdown if it is already running for this actor.
+  if (room.autoTimer && room.autoActionFor === actorId) return;
+
+  clearTimeout(room.autoTimer);
+  room.autoActionFor = actorId;
+  room.autoActionAt = Date.now() + DISCONNECT_AUTOPLAY_MS;
+  room.autoTimer = setTimeout(() => {
+    room.autoTimer = null;
+    runAutoAction(room);
+  }, DISCONNECT_AUTOPLAY_MS);
+}
+
+function runAutoAction(room) {
+  const g = room.game;
+  if (!g) return;
+  const actorId = currentActor(room);
+  if (!actorId) return;
+  const actor = findPlayer(room, actorId);
+  if (!actor || actor.connected) {
+    ensureAutoTimer(room);
+    return;
+  }
+  touch(room);
+  if (g.pending) {
+    const eligible = g.pending.eligible;
+    if (!eligible.length) {
+      ensureAutoTimer(room);
+      return;
+    }
+    const self = eligible.includes(actorId) ? actorId : eligible[0];
+    if (g.pending.type === 'target') g.chooseTarget(actorId, self);
+    else g.chooseSecondChanceGive(actorId, self);
+  } else if (g.phase === 'playing') {
+    const result = g.stay(actorId);
+    if (!result.ok) g.hit(actorId);
+  }
+  broadcast(room);
+}
+
+function scheduleLobbyDrop(room, playerId) {
+  clearTimeout(room.removeTimers.get(playerId));
+  if (room.game) return;
+  room.removeTimers.set(
+    playerId,
+    setTimeout(() => {
+      room.removeTimers.delete(playerId);
+      if (room.game) return;
+      const p = findPlayer(room, playerId);
+      if (!p || p.connected) return;
+      room.players = room.players.filter((x) => x.id !== playerId);
+      if (room.hostId === playerId) {
+        const next = room.players.find((x) => x.connected);
+        if (next) room.hostId = next.id;
+      }
+      broadcast(room);
+      cleanupIfEmpty(room);
+    }, LOBBY_DROP_MS),
+  );
+}
+
+function clearPlayerTimers(room, playerId) {
+  clearTimeout(room.removeTimers.get(playerId));
+  room.removeTimers.delete(playerId);
+}
+
+function clearRoomTimers(room) {
+  clearTimeout(room.autoTimer);
+  clearTimeout(room.hostTimer);
+  for (const t of room.removeTimers.values()) clearTimeout(t);
+  room.removeTimers.clear();
+}
+
+function cleanupIfEmpty(room) {
+  if (connectedPlayers(room).length === 0 && room.players.length === 0) {
+    rooms.delete(room.code);
+    clearRoomTimers(room);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Socket helpers
+// ---------------------------------------------------------------------------
+
+function ackError(ack, error) {
+  if (typeof ack === 'function') ack({ ok: false, error });
+}
+
+function attachSocket(socket, room, player) {
+  const previousRoom = socket.data.roomCode;
+  const previousId = socket.data.playerId;
+  if (previousRoom && (previousRoom !== room.code || previousId !== player.id)) {
+    socket.leave(previousRoom);
+  }
+  socket.join(room.code);
+  socket.data.roomCode = room.code;
+  socket.data.playerId = player.id;
+}
+
+function loadRoom(socket) {
+  const code = socket.data.roomCode;
+  if (!code) return null;
+  const room = rooms.get(code);
+  if (!room) return null;
+  const player = findPlayer(room, socket.data.playerId);
+  if (!player) return null;
+  return { room, player };
+}
+
+function broadcastError(socket, message) {
+  socket.emit('toast', { type: 'error', message });
+}
+
+// ---------------------------------------------------------------------------
+// Socket events
+// ---------------------------------------------------------------------------
+
+io.on('connection', (socket) => {
+  socket.data.lastAction = 0;
+
+  socket.on('room:create', ({ name } = {}, ack) => {
+    try {
+      if (socket.data.roomCode) return ackError(ack, 'You are already in a room.');
+      const clean = sanitizeName(name);
+      if (!clean) return ackError(ack, 'Please enter a name.');
+      const player = {
+        id: newId('p'),
+        token: crypto.randomUUID(),
+        name: clean,
+        connected: true,
+        socketId: socket.id,
+      };
+      const room = makeRoom(player);
+      rooms.set(room.code, room);
+      attachSocket(socket, room, player);
+      broadcast(room);
+      if (typeof ack === 'function') {
+        ack({ ok: true, code: room.code, playerId: player.id, token: player.token });
+      }
+    } catch (err) {
+      console.error(err);
+      ackError(ack, 'Could not create the room.');
+    }
+  });
+
+  socket.on('room:join', ({ code, name, token } = {}, ack) => {
+    try {
+      const roomCode = String(code || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{4}$/.test(roomCode)) return ackError(ack, 'Room codes are 4 letters.');
+      const room = rooms.get(roomCode);
+      if (!room) return ackError(ack, 'Room not found. Check the code.');
+
+      // Reconnect path
+      if (token) {
+        const existing = room.players.find((p) => p.token === token);
+        if (existing) {
+          if (existing.socketId && existing.socketId !== socket.id) {
+            const old = io.sockets.sockets.get(existing.socketId);
+            if (old) {
+              old.emit('session:replaced');
+              old.leave(room.code);
+              old.data.roomCode = null;
+              old.data.playerId = null;
+            }
+          }
+          clearPlayerTimers(room, existing.id);
+          clearTimeout(room.hostTimer);
+          room.hostTimer = null;
+          existing.connected = true;
+          existing.socketId = socket.id;
+          if (room.game) room.game.setConnected(existing.id, true);
+          attachSocket(socket, room, existing);
+          broadcast(room);
+          if (typeof ack === 'function') {
+            ack({ ok: true, code: room.code, playerId: existing.id, token: existing.token, reconnected: true });
+          }
+          return;
+        }
+      }
+
+      if (room.game) return ackError(ack, 'That game has already started.');
+      const clean = sanitizeName(name);
+      if (!clean) return ackError(ack, 'Please enter a name.');
+      if (room.players.length >= MAX_PLAYERS) return ackError(ack, 'That room is full (18 players).');
+      if (room.players.some((p) => p.name.toLowerCase() === clean.toLowerCase())) {
+        return ackError(ack, 'That name is already taken in this room.');
+      }
+
+      const player = {
+        id: newId('p'),
+        token: crypto.randomUUID(),
+        name: clean,
+        connected: true,
+        socketId: socket.id,
+      };
+      room.players.push(player);
+      attachSocket(socket, room, player);
+      scheduleHostCheck(room);
+      broadcast(room);
+      if (typeof ack === 'function') {
+        ack({ ok: true, code: room.code, playerId: player.id, token: player.token });
+      }
+    } catch (err) {
+      console.error(err);
+      ackError(ack, 'Could not join the room.');
+    }
+  });
+
+  socket.on('lobby:target', ({ target } = {}, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    if (room.game) return ackError(ack, 'The game already started.');
+    if (room.hostId !== player.id) return ackError(ack, 'Only the host can change settings.');
+    const score = Number(target);
+    if (!ALLOWED_TARGETS.includes(score)) return ackError(ack, 'Choose 100, 150, 200, or 300.');
+    room.targetScore = score;
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('game:start', (_payload, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    if (room.game) return ackError(ack, 'The game already started.');
+    if (room.hostId !== player.id) return ackError(ack, 'Only the host can start the game.');
+    const seated = room.players.filter((p) => p.connected);
+    if (seated.length < MIN_PLAYERS) return ackError(ack, 'You need at least 2 players.');
+    if (seated.length > MAX_PLAYERS) return ackError(ack, 'Too many players.');
+
+    // Drop anyone who disappeared from the lobby.
+    for (const p of room.players) {
+      if (!p.connected) clearPlayerTimers(room, p.id);
+    }
+    room.players = seated;
+    if (!findPlayer(room, room.hostId)) room.hostId = seated[0].id;
+
+    room.game = new Game({
+      players: seated.map((p) => ({ id: p.id, name: p.name })),
+      targetScore: room.targetScore,
+    });
+    room.game.start();
+    touch(room);
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('game:hit', (_payload, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    if (!room.game) return ackError(ack, 'No game in progress.');
+    const res = room.game.hit(player.id);
+    if (!res.ok) return ackError(ack, res.error);
+    touch(room);
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('game:stay', (_payload, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    if (!room.game) return ackError(ack, 'No game in progress.');
+    const res = room.game.stay(player.id);
+    if (!res.ok) return ackError(ack, res.error);
+    touch(room);
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('game:choose-target', ({ targetId } = {}, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    if (!room.game) return ackError(ack, 'No game in progress.');
+    const res = room.game.chooseTarget(player.id, String(targetId || ''));
+    if (!res.ok) return ackError(ack, res.error);
+    touch(room);
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('game:choose-second-chance', ({ targetId } = {}, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    if (!room.game) return ackError(ack, 'No game in progress.');
+    const res = room.game.chooseSecondChanceGive(player.id, String(targetId || ''));
+    if (!res.ok) return ackError(ack, res.error);
+    touch(room);
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('game:next-round', (_payload, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    if (!room.game) return ackError(ack, 'No game in progress.');
+    if (room.hostId !== player.id) return ackError(ack, 'Only the host can start the next round.');
+    const res = room.game.nextRound();
+    if (!res.ok) return ackError(ack, res.error);
+    touch(room);
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('game:play-again', (_payload, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    if (!room.game) return ackError(ack, 'No game in progress.');
+    if (room.hostId !== player.id) return ackError(ack, 'Only the host can start a new game.');
+    if (room.game.phase !== 'gameEnd') return ackError(ack, 'The game is not over yet.');
+    const seated = room.players.filter((p) => p.connected);
+    if (seated.length < MIN_PLAYERS) return ackError(ack, 'You need at least 2 connected players.');
+    room.players = seated;
+    if (!findPlayer(room, room.hostId)) room.hostId = seated[0].id;
+    room.game = new Game({
+      players: seated.map((p) => ({ id: p.id, name: p.name })),
+      targetScore: room.targetScore,
+    });
+    room.game.start();
+    touch(room);
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('game:to-lobby', (_payload, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    if (!room.game) return ackError(ack, 'Already in the lobby.');
+    if (room.hostId !== player.id) return ackError(ack, 'Only the host can return to the lobby.');
+    room.players = room.players.filter((p) => p.connected);
+    if (!findPlayer(room, room.hostId)) room.hostId = room.players[0]?.id || null;
+    room.game = null;
+    touch(room);
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('reaction', ({ emoji } = {}, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    if (!REACTIONS.includes(emoji)) return ackError(ack, 'Unknown reaction.');
+    const now = Date.now();
+    if (now - room.lastReaction < 350) return ackError(ack, 'Slow down!');
+    room.lastReaction = now;
+    io.to(room.code).emit('reaction', {
+      id: crypto.randomUUID(),
+      playerId: player.id,
+      name: player.name,
+      emoji,
+    });
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('room:leave', (_payload, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    socket.leave(room.code);
+    socket.data.roomCode = null;
+    socket.data.playerId = null;
+
+    if (!room.game) {
+      clearPlayerTimers(room, player.id);
+      room.players = room.players.filter((p) => p.id !== player.id);
+      if (room.hostId === player.id) {
+        const next = room.players.find((p) => p.connected);
+        if (next) room.hostId = next.id;
+      }
+    } else {
+      player.connected = false;
+      player.socketId = null;
+      room.game.setConnected(player.id, false);
+      ensureAutoTimer(room);
+      scheduleHostCheck(room);
+    }
+    if (typeof ack === 'function') ack({ ok: true });
+    broadcast(room);
+    cleanupIfEmpty(room);
+  });
+
+  socket.on('disconnect', () => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return;
+    const { room, player } = ctx;
+    // Ignore a stale socket if the player already reconnected elsewhere.
+    if (player.socketId && player.socketId !== socket.id) return;
+    player.connected = false;
+    player.socketId = null;
+    if (room.game) room.game.setConnected(player.id, false);
+    scheduleHostCheck(room);
+    if (!room.game) scheduleLobbyDrop(room, player.id);
+    touch(room);
+    broadcast(room);
+    cleanupIfEmpty(room);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Housekeeping
+// ---------------------------------------------------------------------------
+
+setInterval(() => {
+  const cutoff = Date.now() - 30 * 60 * 1000;
+  for (const [code, room] of rooms) {
+    if (connectedPlayers(room).length === 0 && room.lastActive < cutoff) {
+      console.log(`Removing idle room ${code}`);
+      clearRoomTimers(room);
+      rooms.delete(code);
+    }
+  }
+}, 60 * 1000).unref();
+
+// ---------------------------------------------------------------------------
+// Start
+// ---------------------------------------------------------------------------
+
+server.listen(PORT, HOST, () => {
+  console.log('');
+  console.log('  ♠ ♥  FLIP 7  ♦ ♣');
+  console.log('  ------------------------------------');
+  console.log(`  Local:  http://localhost:${PORT}`);
+  for (const url of lanUrls()) console.log(`  LAN:    ${url}`);
+  console.log('');
+  console.log('  Share a LAN link with friends on the same Wi-Fi.');
+  console.log('  Press Ctrl+C to stop.');
+  console.log('');
+});
