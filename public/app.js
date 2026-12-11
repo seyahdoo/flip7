@@ -1092,7 +1092,7 @@ function turnPanelHtml() {
       mine
         ? `<div class="turn-actions">
             <button class="action-btn hit" data-action="hit" ${canHit() ? '' : 'disabled'}>HIT<small>H · draw</small></button>
-            <button class="action-btn stay" data-action="stay" ${canStay() ? '' : 'disabled'}>STAY<small>S · bank</small></button>
+            <button class="action-btn stay" data-action="stay" ${canStay() ? '' : 'disabled'}>STAY<small>B · bank</small></button>
           </div>`
         : `<div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> ${
             botTurn ? `${esc(cur.name)} is thinking…` : `Waiting for ${esc(cur?.name || 'the table')}`
@@ -1384,7 +1384,7 @@ function resultsActionsHtml() {
       <button class="btn btn-primary" data-action="play-again" ${ui.busy ? 'disabled' : ''}>${icon('refresh', 'icon icon-sm')} Play again</button>
       <button class="btn btn-sm" data-action="to-lobby" ${ui.busy ? 'disabled' : ''}>Lobby</button>`;
   }
-  return `<button class="btn btn-primary" data-action="next-round" ${ui.busy ? 'disabled' : ''}>${state.tieBreak ? 'Sudden-death round' : 'Next round'} ${icon('arrow', 'icon icon-sm')}</button>`;
+  return `<button class="btn btn-primary" data-action="next-round" ${ui.busy ? 'disabled' : ''}>${state.tieBreak ? 'Sudden-death round' : 'Next round'} ${icon('arrow', 'icon icon-sm')}<small class="kbd-hint">Space</small></button>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1460,7 +1460,8 @@ function drawTargetNode(playerId, card) {
 
 function flyCard(card, target, delay = 0, faceDown = false) {
   if (!target || prefersReducedMotion()) return;
-  const src = document.querySelector('.deck-stack .card') || document.querySelector('.deck-stack');
+  const src =
+    document.querySelector('.deck-stack .card:last-child') || document.querySelector('.deck-stack');
   if (!src) return;
   const from = src.getBoundingClientRect();
   const to = target.getBoundingClientRect();
@@ -1473,6 +1474,10 @@ function flyCard(card, target, delay = 0, faceDown = false) {
   wrap.style.height = `${from.height}px`;
   wrap.innerHTML = faceDown ? cardBackHtml() : cardHtml(card);
   fxLayer.appendChild(wrap);
+  // The real card is already rendered at its destination. Hide it while the
+  // flying copy travels so only one card is ever visible, then reveal it.
+  const hideTarget = target.classList?.contains('card') ? target : null;
+  if (hideTarget) hideTarget.style.visibility = 'hidden';
   const dx = to.left + to.width / 2 - (from.left + from.width / 2);
   const dy = to.top + to.height / 2 - (from.top + from.height / 2);
   const scale =
@@ -1490,7 +1495,10 @@ function flyCard(card, target, delay = 0, faceDown = false) {
     ],
     { duration: dur, delay, easing: 'cubic-bezier(.22,.8,.32,1)', fill: 'both' },
   );
-  setTimeout(() => wrap.remove(), delay + dur + 80);
+  setTimeout(() => {
+    wrap.remove();
+    if (hideTarget) hideTarget.style.visibility = '';
+  }, delay + dur);
 }
 
 function landPulse(node) {
@@ -1595,8 +1603,7 @@ function showEventFx(ev) {
   if (ev.type === 'draw') {
     const target = drawTargetNode(ev.playerId, ev.card);
     flyCard(ev.card, target, 0);
-    if (target) setTimeout(() => landPulse(target), 460);
-    showFlash({ card: ev.card, label: `<b>${esc(name)}</b> draws ${esc(cardName(ev.card))}` });
+    if (target) setTimeout(() => landPulse(target), 490);
     playSound('draw');
     return 620;
   }
@@ -2023,13 +2030,31 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (ui.modal || ui.screen !== 'game') return;
-  if (e.target.matches?.('input, textarea, select, button')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const typing = e.target.matches?.('input, textarea, select');
+  if (typing) return;
+  // Space starts the next round (host only). Handled even when a button has
+  // focus, so it never triggers some other focused button by accident.
+  if (e.key === ' ' || e.code === 'Space') {
+    if (
+      state?.phase === 'roundEnd' &&
+      state.hostId === me?.playerId &&
+      !ui.busy
+    ) {
+      e.preventDefault();
+      if (e.repeat) return;
+      playSound('click');
+      doAction('game:next-round', {});
+    }
+    return;
+  }
+  if (e.target.matches?.('button')) return;
   if (e.key === 'h' || e.key === 'H') {
     if (canHit()) {
       playSound('click');
       doAction('game:hit', {});
     }
-  } else if (e.key === 's' || e.key === 'S') {
+  } else if (e.key === 'b' || e.key === 'B' || e.key === 's' || e.key === 'S') {
     if (canStay()) {
       playSound('click');
       doAction('game:stay', {});

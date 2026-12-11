@@ -1,4 +1,1 @@
-- [ ] when animating cards into place there is 2 cards in view. the card should travel from deck into players view. there should only be one card drawn on this animation
-- [ ] when doing  card draw there should be no pop up of the drawn card. there should only be the animation of drawing the card from the deck to players pile
-- [ ] next round button should have space as a keyboard shortcut
-- [ ] stay/bank button should have b as a keyboard shortcut
+

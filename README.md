@@ -64,7 +64,7 @@ $env:PORT=8080; npm start    # PowerShell
    line and sit out the round.
 5. The first player to reach the target with the highest score wins.
 
-Keyboard shortcuts in game: **H** to hit, **S** to stay.
+Keyboard shortcuts in game: **H** to hit, **B** (or **S**) to stay/bank, **Space** to start the next round (host).
 
 ### Bots
 

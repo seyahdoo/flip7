@@ -3313,3 +3313,20 @@ body.shake .app {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* keyboard shortcut hint on the Next round button */
+.btn .kbd-hint {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+@media (hover: none) {
+  .btn .kbd-hint {
+    display: none;
+  }
+}
