@@ -697,12 +697,19 @@ function lobbyHtml() {
   const selectedBase = inviteBase();
   const seats = state.players
     .map((p) => {
+      const isBot = !!p.isBot;
       const hostTag = p.id === state.hostId ? `<span class="seat-host" title="Host">👑</span>` : '';
-      return `<div class="seat" title="${esc(p.name)}${p.connected ? '' : ' (away)'}">
+      return `<div class="seat ${isBot ? 'is-bot' : ''}" title="${esc(p.name)}${isBot ? ' (bot)' : p.connected ? '' : ' (away)'}">
         <span class="avatar" style="background:${avatarColor(p.id)}">${esc(initials(p.name))}</span>
         <span class="seat-name">${esc(p.name)}</span>
         ${hostTag}
-        ${p.connected ? '' : `<span class="seat-away">away</span>`}
+        ${isBot ? '<span class="bot-tag">BOT</span>' : ''}
+        ${!isBot && !p.connected ? `<span class="seat-away">away</span>` : ''}
+        ${
+          isBot && isHost
+            ? `<button class="seat-remove" data-action="remove-bot" data-player-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}" title="Remove bot">×</button>`
+            : ''
+        }
       </div>`;
     })
     .join('');
@@ -721,9 +728,9 @@ function lobbyHtml() {
 
     <div class="lobby-hero">
       <section class="lobby-main">
-        <div class="lobby-kicker"><span class="dot-live"></span> Lobby · ${connected} here</div>
+        <div class="lobby-kicker"><span class="dot-live"></span> Lobby · ${state.players.length} in the room</div>
         <h1 class="lobby-title">Room's open.</h1>
-        <p class="lobby-sub">Send the code to your friends — the game starts when the host is ready.</p>
+        <p class="lobby-sub">Send the code to your friends, or add bots — the game starts when the host is ready.</p>
 
         <div class="code-panel">
           <div>
@@ -743,6 +750,11 @@ function lobbyHtml() {
           <div class="section-head">
             <h4>Players</h4>
             <span class="count">${state.players.length}</span>
+            ${
+              isHost
+                ? `<button class="btn btn-sm add-bot-btn" data-action="add-bot" ${state.players.length >= (state.maxPlayers || 18) ? 'disabled' : ''}>+ Add bot</button>`
+                : ''
+            }
           </div>
           <div class="player-list">${seats}${empties}</div>
         </div>
@@ -932,6 +944,7 @@ function playerHtml(p) {
       <div class="p-name">
         <span class="name-text">${esc(p.name)}</span>
         ${isMe ? '<span class="you-tag">YOU</span>' : ''}
+        ${p.isBot ? '<span class="bot-tag">BOT</span>' : ''}
         ${p.isHost ? `<span class="crown" title="Host">👑</span>` : ''}
       </div>
       <div class="p-head-right">
@@ -989,6 +1002,7 @@ function turnPanelHtml() {
   if (pending) {
     const actor = playerById(pending.actorId);
     const mine = pending.actorId === me?.playerId;
+    const actorBot = !!actor?.isBot;
     const meta = ACTION_META[pending.action] || ACTION_META.freeze;
     const isGive = pending.type === 'sc-give';
     const title = mine ? 'Pick a player' : `${actor?.name || 'Player'} is choosing`;
@@ -997,9 +1011,11 @@ function turnPanelHtml() {
       : meta.pick || `Tap a highlighted player to ${meta.verb} them.`;
     const sub = mine
       ? pickHint
-      : isGive
-        ? `Who gets the extra Second Chance?`
-        : `Who gets the ${meta.label}?`;
+      : actorBot
+        ? 'The bot is picking a target…'
+        : isGive
+          ? `Who gets the extra Second Chance?`
+          : `Who gets the ${meta.label}?`;
     const autoForActor = state.autoActionFor && state.autoActionFor === pending.actorId;
     return `
     <div class="turn-panel pending">
@@ -1053,6 +1069,7 @@ function turnPanelHtml() {
 
   const cur = playerById(state.turnId);
   const mine = state.turnId === me?.playerId;
+  const botTurn = !!cur?.isBot;
   const nums = cur ? cur.cards.filter((c) => c.kind === 'number').length : 0;
   const pts = cur?.roundScore || 0;
   const autoMine = state.autoActionFor && state.autoActionFor === state.turnId;
@@ -1076,7 +1093,7 @@ function turnPanelHtml() {
   return `
   <div class="turn-panel">
     <div class="turn-main">
-      <div class="turn-kicker"><span class="dot-live"></span> ${mine ? 'Your move' : 'In play'}</div>
+      <div class="turn-kicker"><span class="dot-live"></span> ${mine ? 'Your move' : botTurn ? 'Bot turn' : 'In play'}</div>
       <h2 class="turn-title">${mine ? `Your turn${cur ? `<span class="accent"> · ${pts} pts</span>` : ''}` : esc(title)}</h2>
       <p class="turn-sub">${sub}</p>
       ${autoMine ? `<span class="auto-note" data-auto-at="${state.autoActionAt}">Auto-play in ${autoSeconds()}s</span>` : ''}
@@ -1087,7 +1104,9 @@ function turnPanelHtml() {
             <button class="action-btn hit" data-action="hit" ${canHit() ? '' : 'disabled'}>HIT<small>H · draw</small></button>
             <button class="action-btn stay" data-action="stay" ${canStay() ? '' : 'disabled'}>STAY<small>S · bank</small></button>
           </div>`
-        : `<div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> Waiting for ${esc(cur?.name || 'the table')}</span></div>`
+        : `<div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> ${
+            botTurn ? `${esc(cur.name)} is thinking…` : `Waiting for ${esc(cur?.name || 'the table')}`
+          }</span></div>`
     }
   </div>`;
 }
@@ -1914,6 +1933,20 @@ document.addEventListener('click', (e) => {
     if (ui.busy) return;
     playSound('click');
     doAction('lobby:target', { target: Number(el.dataset.target) });
+    return;
+  }
+  if (action === 'add-bot') {
+    if (ui.busy) return;
+    playSound('click');
+    doAction('lobby:add-bot', {});
+    return;
+  }
+  if (action === 'remove-bot') {
+    if (ui.busy) return;
+    const playerId = el.dataset.playerId;
+    if (!playerId) return;
+    playSound('click');
+    doAction('lobby:remove-bot', { playerId });
     return;
   }
   if (action === 'start') {

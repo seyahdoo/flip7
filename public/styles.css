@@ -1541,6 +1541,16 @@ a {
   font-weight: 900;
   letter-spacing: 0.08em;
 }
+.bot-tag {
+  flex: 0 0 auto;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: #b9e7ff;
+  padding: 1px 4px;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
 .crown {
   flex: 0 0 auto;
   font-size: 13px;
@@ -2160,6 +2170,29 @@ a {
   font-size: 9px;
   font-weight: 900;
   color: #a35400;
+}
+.seat.is-bot {
+  background: #eef8ff;
+}
+.seat-remove {
+  flex: 0 0 auto;
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  background: #ffe1e1;
+  color: #a42323;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+}
+.seat-remove:hover {
+  background: #ffc9c9;
+}
+.add-bot-btn {
+  margin-left: auto;
 }
 .seat-empty {
   border: 2px dashed rgba(26, 23, 19, 0.22);

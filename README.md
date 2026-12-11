@@ -7,6 +7,9 @@ phone or laptop with a room code, invite link, or QR code.
 This edition uses one flip per turn: hit to flip a single card, then play passes to
 the next player. Stay instead if you want to bank your line and sit out the round.
 
+You can also fill empty seats with **server-run bots**, so a single person can test or
+play a full table without waiting for friends.
+
 No accounts, no installs for players, no internet required.
 
 ## Requirements
@@ -54,12 +57,23 @@ $env:PORT=8080; npm start    # PowerShell
 ## Play
 
 1. The host creates a room and shares the code/link/QR.
-2. When everyone is in, the host picks the target score (100/150/200/300) and starts.
-3. On your turn, **Hit** to flip one card (then play passes), or **Stay** to bank your
+2. In the lobby the host can **Add bot** to fill seats (and remove them again with the ×
+   on a bot's seat). Bots count toward the 2–18 player limit.
+3. When everyone is in, the host picks the target score (100/150/200/300) and starts.
+4. On your turn, **Hit** to flip one card (then play passes), or **Stay** to bank your
    line and sit out the round.
-4. The first player to reach the target with the highest score wins.
+5. The first player to reach the target with the highest score wins.
 
 Keyboard shortcuts in game: **H** to hit, **S** to stay.
+
+### Bots
+
+Bots are normal seats owned by the server, marked with a **BOT** badge. They take their
+turn after a short "thinking" pause and follow a simple push-your-luck policy: they bank
+lines that are worth protecting, keep hitting thin ones, freeze the biggest threat, aim
+Flip Three at the lowest line, and hand spare Second Chances to the trailing player.
+Bots stay in the room across rounds, rematches, and returning to the lobby; a lobby left
+with only bots is cleaned up.
 
 ### House flow
 
@@ -109,10 +123,12 @@ Project layout:
 | File | Purpose |
 | --- | --- |
 | `game.js` | Authoritative rules engine, deck, scoring, action resolution |
-| `server.js` | Express + Socket.IO rooms, host controls, reconnect/auto-play, QR |
+| `server.js` | Express + Socket.IO rooms, host controls, reconnect/auto-play, bots, QR |
+| `bots.js` | Pure bot policy: when to stay and which player to target |
 | `public/app.js` | Client state, rendering, modals, sound and effects |
 | `public/styles.css` | Visual system and responsive/mobile layout |
 | `public/index.html` | App shell |
 | `test/engine.test.js` | Deck, scoring, actions, Flip 7, and fuzz tests |
+| `test/bots.test.js` | Bot stay thresholds and target selection |
 
 No build step: the browser loads plain ES modules and local fonts.

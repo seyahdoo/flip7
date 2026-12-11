@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Server } from 'socket.io';
 import QRCode from 'qrcode';
 import { Game } from './game.js';
+import { botWantsStay, chooseBotTarget } from './bots.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -94,6 +95,34 @@ const REACTIONS = ['😂', '🔥', '😱', '👏', '❄️', '💥', '🃏', '�
 const DISCONNECT_AUTOPLAY_MS = 20000;
 const HOST_TRANSFER_MS = 15000;
 const LOBBY_DROP_MS = 90000;
+const BOT_THINK_MIN_MS = 800;
+const BOT_THINK_MAX_MS = 1500;
+const BOT_NAMES = [
+  'Ada',
+  'Bo',
+  'Cleo',
+  'Dax',
+  'Echo',
+  'Fern',
+  'Gus',
+  'Hana',
+  'Iris',
+  'Jax',
+  'Kira',
+  'Lumi',
+  'Milo',
+  'Nova',
+  'Otis',
+  'Pax',
+  'Quinn',
+  'Remy',
+  'Sage',
+  'Tess',
+  'Uma',
+  'Vex',
+  'Wren',
+  'Yuki',
+];
 
 function randomCode() {
   let code;
@@ -127,6 +156,8 @@ function makeRoom(hostPlayer) {
     autoTimer: null,
     autoActionAt: null,
     autoActionFor: null,
+    botTimer: null,
+    botActionFor: null,
     hostTimer: null,
     removeTimers: new Map(),
     lastReaction: 0,
@@ -137,8 +168,19 @@ function findPlayer(room, playerId) {
   return room.players.find((p) => p.id === playerId) || null;
 }
 
-function connectedPlayers(room) {
-  return room.players.filter((p) => p.connected);
+function connectedHumans(room) {
+  return room.players.filter((p) => p.connected && !p.isBot);
+}
+
+function nextBotName(room) {
+  const used = new Set(room.players.map((p) => p.name.toLowerCase()));
+  for (const name of BOT_NAMES) {
+    const candidate = `Bot ${name}`;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+  let n = 2;
+  while (used.has(`bot ${n}`)) n++;
+  return `Bot ${n}`;
 }
 
 function lobbyState(room) {
@@ -154,6 +196,7 @@ function lobbyState(room) {
       name: p.name,
       connected: p.connected,
       isHost: p.id === room.hostId,
+      isBot: !!p.isBot,
     })),
     autoActionAt: null,
     autoActionFor: null,
@@ -169,6 +212,7 @@ function gameState(room) {
     const rp = findPlayer(room, p.id);
     p.connected = !!(rp && rp.connected);
     p.isHost = p.id === room.hostId;
+    p.isBot = !!(rp && rp.isBot);
   }
   state.autoActionAt = room.autoActionAt;
   state.autoActionFor = room.autoActionFor;
@@ -182,6 +226,7 @@ function publicState(room) {
 function broadcast(room) {
   room.lastActive = Date.now();
   ensureAutoTimer(room);
+  ensureBotTimer(room);
   const snapshot = publicState(room);
   room.game?.clearEvents?.();
   io.to(room.code).emit('state', snapshot);
@@ -200,12 +245,12 @@ function scheduleHostCheck(room) {
   room.hostTimer = null;
   const host = findPlayer(room, room.hostId);
   if (host && host.connected) return;
-  if (!connectedPlayers(room).length) return;
+  if (!connectedHumans(room).length) return;
   room.hostTimer = setTimeout(() => {
     room.hostTimer = null;
     const currentHost = findPlayer(room, room.hostId);
     if (currentHost && !currentHost.connected) {
-      const next = connectedPlayers(room)[0];
+      const next = connectedHumans(room)[0];
       if (next) {
         room.hostId = next.id;
         broadcast(room);
@@ -274,6 +319,61 @@ function runAutoAction(room) {
   broadcast(room);
 }
 
+function ensureBotTimer(room) {
+  const g = room.game;
+  const actorId = g ? currentActor(room) : null;
+  const actor = actorId ? findPlayer(room, actorId) : null;
+  const needed =
+    !!(g && actor?.isBot && (g.pending || g.phase === 'playing'));
+
+  if (!needed) {
+    clearTimeout(room.botTimer);
+    room.botTimer = null;
+    room.botActionFor = null;
+    return;
+  }
+
+  if (room.botTimer && room.botActionFor === actorId) return;
+
+  clearTimeout(room.botTimer);
+  room.botActionFor = actorId;
+  const delay =
+    BOT_THINK_MIN_MS + Math.random() * (BOT_THINK_MAX_MS - BOT_THINK_MIN_MS);
+  room.botTimer = setTimeout(() => {
+    room.botTimer = null;
+    runBotAction(room);
+  }, delay);
+}
+
+function runBotAction(room) {
+  const g = room.game;
+  if (!g) return;
+  const actorId = currentActor(room);
+  const actor = actorId ? findPlayer(room, actorId) : null;
+  if (!actor?.isBot) {
+    ensureBotTimer(room);
+    return;
+  }
+  touch(room);
+  if (g.pending) {
+    const targetId = chooseBotTarget(g, actorId);
+    if (!targetId) {
+      ensureBotTimer(room);
+      return;
+    }
+    if (g.pending.type === 'target') g.chooseTarget(actorId, targetId);
+    else g.chooseSecondChanceGive(actorId, targetId);
+  } else if (g.phase === 'playing') {
+    const me = g.playerById(actorId);
+    if (me && botWantsStay(me) && g.stay(actorId).ok) {
+      // banked
+    } else {
+      g.hit(actorId);
+    }
+  }
+  broadcast(room);
+}
+
 function scheduleLobbyDrop(room, playerId) {
   clearTimeout(room.removeTimers.get(playerId));
   if (room.game) return;
@@ -286,7 +386,7 @@ function scheduleLobbyDrop(room, playerId) {
       if (!p || p.connected) return;
       room.players = room.players.filter((x) => x.id !== playerId);
       if (room.hostId === playerId) {
-        const next = room.players.find((x) => x.connected);
+        const next = connectedHumans(room)[0];
         if (next) room.hostId = next.id;
       }
       broadcast(room);
@@ -302,13 +402,20 @@ function clearPlayerTimers(room, playerId) {
 
 function clearRoomTimers(room) {
   clearTimeout(room.autoTimer);
+  clearTimeout(room.botTimer);
   clearTimeout(room.hostTimer);
   for (const t of room.removeTimers.values()) clearTimeout(t);
   room.removeTimers.clear();
 }
 
 function cleanupIfEmpty(room) {
-  if (connectedPlayers(room).length === 0 && room.players.length === 0) {
+  if (room.players.length === 0) {
+    rooms.delete(room.code);
+    clearRoomTimers(room);
+    return;
+  }
+  // A lobby with only bots (the last human left) has nobody to play it.
+  if (!room.game && connectedHumans(room).length === 0 && room.players.every((p) => p.isBot)) {
     rooms.delete(room.code);
     clearRoomTimers(room);
   }
@@ -451,6 +558,40 @@ io.on('connection', (socket) => {
     const score = Number(target);
     if (!ALLOWED_TARGETS.includes(score)) return ackError(ack, 'Choose 100, 150, 200, or 300.');
     room.targetScore = score;
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('lobby:add-bot', (_payload, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    if (room.game) return ackError(ack, 'The game already started.');
+    if (room.hostId !== player.id) return ackError(ack, 'Only the host can add bots.');
+    if (room.players.length >= MAX_PLAYERS) return ackError(ack, 'The room is full (18 players).');
+    room.players.push({
+      id: newId('b'),
+      token: null,
+      name: nextBotName(room),
+      connected: true,
+      socketId: null,
+      isBot: true,
+    });
+    touch(room);
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('lobby:remove-bot', ({ playerId } = {}, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room, player } = ctx;
+    if (room.game) return ackError(ack, 'The game already started.');
+    if (room.hostId !== player.id) return ackError(ack, 'Only the host can remove bots.');
+    const bot = findPlayer(room, String(playerId || ''));
+    if (!bot || !bot.isBot) return ackError(ack, 'That player is not a bot.');
+    room.players = room.players.filter((p) => p.id !== bot.id);
+    touch(room);
     broadcast(room);
     if (typeof ack === 'function') ack({ ok: true });
   });
@@ -607,7 +748,7 @@ io.on('connection', (socket) => {
       clearPlayerTimers(room, player.id);
       room.players = room.players.filter((p) => p.id !== player.id);
       if (room.hostId === player.id) {
-        const next = room.players.find((p) => p.connected);
+        const next = connectedHumans(room)[0];
         if (next) room.hostId = next.id;
       }
     } else {
@@ -646,7 +787,7 @@ io.on('connection', (socket) => {
 setInterval(() => {
   const cutoff = Date.now() - 30 * 60 * 1000;
   for (const [code, room] of rooms) {
-    if (connectedPlayers(room).length === 0 && room.lastActive < cutoff) {
+    if (connectedHumans(room).length === 0 && room.lastActive < cutoff) {
       console.log(`Removing idle room ${code}`);
       clearRoomTimers(room);
       rooms.delete(code);
