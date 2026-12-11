@@ -132,7 +132,6 @@ const ui = {
   busy: false,
   connected: true,
   sound: localStorage.getItem('flip7.sound') !== '0',
-  resultsDismissed: false,
   lastScreen: null,
   hasBooted: false,
 };
@@ -459,23 +458,12 @@ function handleState(next) {
   if (!next) return;
   const prev = state;
   const prevPhase = prev?.phase;
-  const prevRound = prev?.round;
   state = next;
 
   if (next.phase === 'lobby') {
     ui.screen = 'lobby';
-    if (ui.modal === 'results') ui.modal = null;
   } else {
     ui.screen = 'game';
-    const resultsPhase = next.phase === 'roundEnd' || next.phase === 'gameEnd';
-    const justEnded = resultsPhase && (!prev || prevPhase !== next.phase || prevRound !== next.round);
-    if (justEnded) {
-      ui.modal = 'results';
-      ui.resultsDismissed = false;
-    } else if (!resultsPhase && ui.modal === 'results') {
-      ui.modal = null;
-      ui.resultsDismissed = false;
-    }
   }
 
   const batch =
@@ -822,10 +810,6 @@ function lobbyHtml() {
 }
 
 function gameHtml() {
-  const showResultsFab =
-    (state.phase === 'roundEnd' || state.phase === 'gameEnd') &&
-    ui.modal !== 'results' &&
-    ui.resultsDismissed;
   return `
   <div class="game">
     <header class="gamebar">
@@ -856,16 +840,13 @@ function gameHtml() {
       ${pileHtml('discard')}
     </section>
 
+    ${resultsSectionHtml()}
+
     <section class="players-grid">
       ${state.players.map(playerHtml).join('')}
     </section>
 
     ${tableFooterHtml()}
-    ${
-      showResultsFab
-        ? `<button class="results-fab" data-action="open-results">${icon('spark', 'icon icon-sm')} Show results</button>`
-        : ''
-    }
   </div>`;
 }
 
@@ -1049,20 +1030,22 @@ function turnPanelHtml() {
   if (state.phase === 'roundEnd' || state.phase === 'gameEnd') {
     const winner = state.phase === 'gameEnd' ? playerById(state.winners?.[0]) : null;
     return `
-    <div class="turn-panel">
+    <div class="turn-panel results-summary">
       <div class="turn-main">
         <div class="turn-kicker"><span class="dot-live"></span> ${state.phase === 'gameEnd' ? 'Game over' : 'Round complete'}</div>
-        <h2 class="turn-title">${winner ? `${esc(winner.name)} wins!` : 'Time to count it up.'}</h2>
+        <h2 class="turn-title">${winner ? `${esc(winner.name)} wins!` : state.tieBreak ? 'Tied at the top!' : 'Round counted.'}</h2>
         <p class="turn-sub">${
           state.tieBreak
             ? 'The top score is tied at the target — play another round to break it.'
             : state.phase === 'gameEnd'
               ? `${esc(winner?.name || 'The winner')} takes the game with ${winner?.totalScore} points.`
-              : 'Check the round scores, then the host starts the next round.'
+              : 'Scores are counted below. Banked lines stay on the table until the next deal.'
         }</p>
       </div>
       <div class="turn-actions waiting">
-        <button class="btn btn-yellow" data-action="open-results">${icon('spark', 'icon icon-sm')} Scores</button>
+        <span class="waiting-pill"><span class="dot-live"></span> ${
+          state.phase === 'gameEnd' ? 'Game over' : 'Round over'
+        }</span>
       </div>
     </div>`;
   }
@@ -1216,11 +1199,6 @@ function modalHtml() {
       <button class="btn btn-primary" data-action="close-modal" data-autofocus>Stay</button>
       <button class="btn" style="--btn-bg:#f04a4a;--btn-ink:#fff" data-action="confirm-leave">${icon('exit', 'icon icon-sm')} Leave</button>`;
     narrow = true;
-  } else if (ui.modal === 'results') {
-    title = state?.phase === 'gameEnd' ? 'Final scores' : `Round ${state?.round ?? ''} scores`;
-    body = resultsBody();
-    foot = resultsFooter();
-    narrow = false;
   }
 
   return `
@@ -1297,41 +1275,52 @@ function leaveBody() {
     <p class="muted" style="font-size:12.5px;line-height:1.55;font-weight:700;margin:0">Your seat stays on the table and the server will auto-play your turns. You won't be able to reclaim it from this browser.</p>`;
 }
 
-function resultsBody() {
-  if (!state) return '';
-  if (state.phase === 'gameEnd') return gameEndBody();
-  return roundEndBody();
+function resultsSectionHtml() {
+  if (!state || (state.phase !== 'roundEnd' && state.phase !== 'gameEnd')) return '';
+  const isGameEnd = state.phase === 'gameEnd';
+  const winner = isGameEnd ? playerById(state.winners?.[0]) : null;
+  const sorted = [...state.players].sort(
+    (a, b) => b.totalScore - a.totalScore || b.roundScore - a.roundScore,
+  );
+  const leader = sorted[0] || null;
+  const kicker = isGameEnd
+    ? `Game over · target ${state.targetScore}`
+    : `Round ${state.round} · target ${state.targetScore}`;
+  const sub = isGameEnd
+    ? `${esc(winner?.name || 'The champion')} wins with ${winner?.totalScore || 0} points.`
+    : state.tieBreak
+      ? `The leaders are tied at ${leader?.totalScore || 0}. Play another round to break the tie.`
+      : state.lastEvent?.type === 'roundEnd' && state.lastEvent.reason === 'flip7'
+        ? 'A FLIP 7 ended the round on the spot. Everyone keeps what they banked.'
+        : 'All players are banked or busted. Here is the damage.';
+
+  return `
+  <section class="results-section" aria-label="${isGameEnd ? 'Final scores' : 'Round scores'}">
+    <header class="results-head">
+      <div class="results-head-main">
+        <div class="results-kicker"><span class="dot-live"></span> ${esc(kicker)}</div>
+        <h2 class="results-title">${isGameEnd ? 'Final scores' : 'Round scores'}</h2>
+        <p class="results-sub">${sub}</p>
+      </div>
+      <div class="results-actions">${resultsActionsHtml()}</div>
+    </header>
+    ${
+      state.tieBreak
+        ? `<div class="scoring-note results-note"><b>Sudden death:</b> everyone keeps playing until one player has the highest score at or above ${state.targetScore}.</div>`
+        : ''
+    }
+    <div class="results-table-wrap">${isGameEnd ? gameEndTableHtml() : roundEndTableHtml()}</div>
+  </section>`;
 }
 
-function roundEndBody() {
+function roundEndTableHtml() {
   const rows = (state.roundSummary || [])
     .map((r) => ({ ...r, player: playerById(r.playerId) }))
     .filter((r) => r.player)
     .sort((a, b) => b.roundScore - a.roundScore || b.totalScore - a.totalScore);
-  const reason = state.lastEvent?.type === 'roundEnd' ? state.lastEvent.reason : null;
-  const subtitle =
-    reason === 'flip7'
-      ? 'A FLIP 7 ended the round on the spot. Everyone keeps what they banked.'
-      : 'All players are banked or busted. Here is the damage.';
   const maxTotal = Math.max(...state.players.map((p) => p.totalScore), 0);
 
   return `
-  <div class="result-hero">
-    <div class="result-badge">${reason === 'flip7' ? '🌟' : '🏁'}</div>
-    <div>
-      <h3 class="result-title">${state.tieBreak ? 'Tied at the top!' : 'Round counted.'}</h3>
-      <p class="result-sub">${
-        state.tieBreak
-          ? `The leaders are tied at ${maxTotal}. Play another round to crown a winner.`
-          : esc(subtitle)
-      }</p>
-    </div>
-  </div>
-  ${
-    state.tieBreak
-      ? `<div class="scoring-note" style="margin:0 0 12px"><b>Sudden death:</b> everyone keeps playing until one player has the highest score at or above ${state.targetScore}.</div>`
-      : ''
-  }
   <table class="score-table">
     <thead><tr><th>Player</th><th>This round</th><th>Total</th></tr></thead>
     <tbody>
@@ -1364,18 +1353,11 @@ function roundEndBody() {
   </table>`;
 }
 
-function gameEndBody() {
+function gameEndTableHtml() {
   const sorted = [...state.players].sort((a, b) => b.totalScore - a.totalScore || b.roundScore - a.roundScore);
   const winner = sorted[0];
-  const max = winner?.totalScore || 0;
   return `
-  <div class="winner-wrap">
-    <span class="winner-trophy" aria-hidden="true">🏆</span>
-    <div class="winner-label">Winner</div>
-    <h3 class="winner-name">${esc(winner?.name || 'The champion')}</h3>
-    <div class="winner-score">${max} points · target ${state.targetScore}</div>
-  </div>
-  <table class="score-table" style="margin-top:16px">
+  <table class="score-table">
     <thead><tr><th>Player</th><th>Round</th><th>Total</th></tr></thead>
     <tbody>
       ${sorted
@@ -1398,21 +1380,22 @@ function gameEndBody() {
   </table>`;
 }
 
-function resultsFooter() {
-  const isHost = state?.hostId === me?.playerId;
-  const closeBtn = `<button class="btn" data-action="close-modal">Peek at table</button>`;
+function resultsActionsHtml() {
+  if (!state) return '';
+  const isHost = state.hostId === me?.playerId;
   if (!isHost) {
-    return `${closeBtn}<span class="muted" style="flex:1;text-align:center;font-size:12px;font-weight:800;align-self:center">${
-      state?.phase === 'gameEnd' ? 'Waiting for the host to start a rematch…' : 'Waiting for the host to start the next round…'
+    return `<span class="results-wait">${
+      state.phase === 'gameEnd'
+        ? 'Waiting for the host to start a rematch…'
+        : 'Waiting for the host to start the next round…'
     }</span>`;
   }
-  if (state?.phase === 'gameEnd') {
-    return `${closeBtn}
-      <button class="btn btn-primary" data-action="play-again" data-autofocus ${ui.busy ? 'disabled' : ''}>${icon('refresh', 'icon icon-sm')} Play again</button>
+  if (state.phase === 'gameEnd') {
+    return `
+      <button class="btn btn-primary" data-action="play-again" ${ui.busy ? 'disabled' : ''}>${icon('refresh', 'icon icon-sm')} Play again</button>
       <button class="btn btn-sm" data-action="to-lobby" ${ui.busy ? 'disabled' : ''}>Lobby</button>`;
   }
-  return `${closeBtn}
-    <button class="btn btn-primary" data-action="next-round" data-autofocus ${ui.busy ? 'disabled' : ''}>${state?.tieBreak ? 'Sudden-death round' : 'Next round'} ${icon('arrow', 'icon icon-sm')}</button>`;
+  return `<button class="btn btn-primary" data-action="next-round" ${ui.busy ? 'disabled' : ''}>${state.tieBreak ? 'Sudden-death round' : 'Next round'} ${icon('arrow', 'icon icon-sm')}</button>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1821,7 +1804,6 @@ function playSound(name) {
 // ---------------------------------------------------------------------------
 
 function closeModal() {
-  if (ui.modal === 'results') ui.resultsDismissed = true;
   ui.modal = null;
   render();
 }
@@ -1851,7 +1833,6 @@ async function confirmLeave() {
   lastWinnersKey = null;
   ui.screen = 'home';
   ui.modal = null;
-  ui.resultsDismissed = false;
   ui.tab = 'create';
   ui.codeValue = '';
   try {
@@ -1894,13 +1875,6 @@ document.addEventListener('click', (e) => {
   if (action === 'open-log') {
     playSound('click');
     ui.modal = 'log';
-    render();
-    return;
-  }
-  if (action === 'open-results') {
-    playSound('click');
-    ui.modal = 'results';
-    ui.resultsDismissed = false;
     render();
     return;
   }
