@@ -1677,7 +1677,6 @@ function showEventFx(ev) {
     const dup = node?.querySelector('.num-row .card:last-child');
     dup?.classList.add('busting');
     burstAt(node);
-    showFlash({ card: ev.card, label: `<b>${esc(name)}</b> busts on ${esc(cardName(ev.card))}!`, tone: 'red' });
     playSound('bust');
     shake();
     setTimeout(() => {
@@ -1695,7 +1694,6 @@ function showEventFx(ev) {
     glyphFloat(node, '❄', 7);
     flyCard(ev.card, drawTargetNode(ev.playerId, ev.card));
     ringPulse(node, 'ice');
-    showFlash({ card: ev.card, label: `<b>${esc(name)}</b> is frozen`, tone: 'ice' });
     playSound('freeze');
     return 1000;
   }
@@ -1705,9 +1703,8 @@ function showEventFx(ev) {
       setTimeout(() => node.classList.remove('fx-flipthree'), 1050);
     }
     glyphFloat(node, '🔄', 3);
-    showFlash({ big: 'FLIP 3', label: `<b>${esc(name)}</b> must flip 3 cards`, tone: '' });
     playSound('flipThree');
-    return 900;
+    return 700;
   }
   if (ev.type === 'secondChance') {
     if (ev.drawn) return 0; // the draw event already shows the card
@@ -1715,11 +1712,6 @@ function showEventFx(ev) {
     ringPulse(node, 'gold');
     setTimeout(() => ringPulse(node, 'green'), 160);
     glyphFloat(node, '🍀', 5);
-    showFlash({
-      card: makeCard('action', 'secondChance'),
-      label: `<b>${esc(name)}</b> cancels the duplicate`,
-      tone: 'gold',
-    });
     playSound('secondChance');
     setTimeout(() => node?.classList.remove('fx-save'), 1050);
     return 950;
@@ -1729,17 +1721,11 @@ function showEventFx(ev) {
     ringPulse(node, 'green');
     glyphFloat(node, '🍀', 4);
     flyCard(ev.card || makeCard('action', 'secondChance'), drawTargetNode(ev.playerId, ev.card));
-    showFlash({
-      card: makeCard('action', 'secondChance'),
-      label: `<b>${esc(name)}</b> gets a Second Chance`,
-      tone: 'gold',
-    });
     playSound('secondChance');
     setTimeout(() => node?.classList.remove('fx-save'), 900);
     return 900;
   }
   if (ev.type === 'flip7') {
-    showFlash({ big: 'FLIP 7!', label: `<b>${esc(name)}</b> · +15 bonus`, tone: 'gold' });
     playSound('flip7');
     celebrate(60);
     return 900;
@@ -1755,16 +1741,6 @@ function showEventFx(ev) {
   return 0;
 }
 
-function showFlash({ card = null, big = '', label = '', tone = '' }) {
-  document.querySelectorAll('.draw-flash').forEach((old) => old.remove());
-  const el = document.createElement('div');
-  el.className = 'draw-flash';
-  el.innerHTML = `
-    ${big ? `<div class="flash-big">${esc(big)}<span>${esc(label.replace(/<[^>]+>/g, ''))}</span></div>` : cardHtml(card, 'card-xl')}
-    ${label ? `<div class="flash-label ${tone}">${label}</div>` : ''}`;
-  fxLayer.appendChild(el);
-  setTimeout(() => el.remove(), 2100);
-}
 
 function showReaction(payload) {
   if (!payload?.emoji) return;
