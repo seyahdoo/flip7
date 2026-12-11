@@ -182,7 +182,9 @@ function publicState(room) {
 function broadcast(room) {
   room.lastActive = Date.now();
   ensureAutoTimer(room);
-  io.to(room.code).emit('state', publicState(room));
+  const snapshot = publicState(room);
+  room.game?.clearEvents?.();
+  io.to(room.code).emit('state', snapshot);
 }
 
 function touch(room) {

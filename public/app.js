@@ -478,15 +478,20 @@ function handleState(next) {
     }
   }
 
-  const ev = next.lastEvent;
-  if (ev && ev.seq > lastEventSeen) {
+  const batch =
+    Array.isArray(next.events) && next.events.length
+      ? next.events
+      : next.lastEvent
+        ? [next.lastEvent]
+        : [];
+  const maxSeq = batch.reduce((m, e) => Math.max(m, e?.seq || 0), 0);
+  if (maxSeq > lastEventSeen) {
+    const fresh = batch.filter((e) => e && e.seq > lastEventSeen && e.type !== 'turn' && !e.setup);
     const isFirstState = lastEventSeen === 0;
-    lastEventSeen = ev.seq;
-    if (!isFirstState) {
-      showEventFx(ev, next);
-    }
-  } else if (ev && ev.seq < lastEventSeen) {
-    lastEventSeen = ev.seq;
+    lastEventSeen = maxSeq;
+    if (!isFirstState && fresh.length) enqueueEventFx(fresh);
+  } else if (maxSeq && maxSeq < lastEventSeen) {
+    lastEventSeen = maxSeq;
   }
 
   if (next.phase === 'gameEnd' && prevPhase !== 'gameEnd') {
@@ -920,7 +925,7 @@ function playerHtml(p) {
   else hint = `${7 - nums.length} to FLIP 7`;
 
   return `
-  <article class="${classes}" ${targetable ? `data-action="choose-target" data-player-id="${esc(p.id)}" data-target-label="${esc(targetLabel)}" role="button" tabindex="0"` : ''}>
+  <article class="${classes}" data-player-id="${esc(p.id)}" ${targetable ? `data-action="choose-target" data-target-label="${esc(targetLabel)}" role="button" tabindex="0"` : ''}>
     ${isTurn ? '<span class="turn-flag">TURN</span>' : ''}
     <div class="p-head">
       <span class="avatar" style="background:${avatarColor(p.id)}">${esc(initials(p.name))}</span>
@@ -1395,48 +1400,282 @@ function resultsFooter() {
 // Effects
 // ---------------------------------------------------------------------------
 
-function showEventFx(ev, snapshot) {
+let fxQueue = [];
+let fxDraining = false;
+
+function enqueueEventFx(events) {
+  fxQueue.push(...events);
+  if (fxQueue.length > 24) fxQueue.splice(0, fxQueue.length - 24);
+  drainEventFx();
+}
+
+function drainEventFx() {
+  if (fxDraining) return;
+  const ev = fxQueue.shift();
   if (!ev) return;
+  fxDraining = true;
+  const hold = showEventFx(ev);
+  setTimeout(() => {
+    fxDraining = false;
+    drainEventFx();
+  }, hold);
+}
+
+function prefersReducedMotion() {
+  return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+function playerNode(playerId) {
+  return playerId
+    ? document.querySelector(`.player[data-player-id="${playerId}"]`)
+    : null;
+}
+
+function cardsZone(playerId) {
+  return playerNode(playerId)?.querySelector('.cards-zone') || null;
+}
+
+function drawTargetNode(playerId, card) {
+  const node = playerNode(playerId);
+  if (!node) return null;
+  if (card?.kind === 'number') {
+    return node.querySelector('.num-row .card:last-child') || node.querySelector('.cards-zone');
+  }
+  if (card?.kind === 'modifier') {
+    return node.querySelector('.mods-row .card:last-child') || node.querySelector('.cards-zone');
+  }
+  return node.querySelector('.cards-zone');
+}
+
+function flyCard(card, target, delay = 0, faceDown = false) {
+  if (!target || prefersReducedMotion()) return;
+  const src = document.querySelector('.deck-stack .card') || document.querySelector('.deck-stack');
+  if (!src) return;
+  const from = src.getBoundingClientRect();
+  const to = target.getBoundingClientRect();
+  if (!from.width || !to.width) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'fly-card';
+  wrap.style.left = `${from.left}px`;
+  wrap.style.top = `${from.top}px`;
+  wrap.style.width = `${from.width}px`;
+  wrap.style.height = `${from.height}px`;
+  wrap.innerHTML = faceDown ? cardBackHtml() : cardHtml(card);
+  fxLayer.appendChild(wrap);
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  const scale =
+    to.width > 120 ? 0.72 : Math.min(1.05, Math.max(0.45, to.width / from.width));
+  const dur = 480;
+  wrap.animate(
+    [
+      { transform: 'translate(0, 0) rotate(-7deg) scale(1)', opacity: 1 },
+      {
+        transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 40}px) rotate(10deg) scale(1.08)`,
+        opacity: 1,
+        offset: 0.55,
+      },
+      { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(${scale})`, opacity: 1 },
+    ],
+    { duration: dur, delay, easing: 'cubic-bezier(.22,.8,.32,1)', fill: 'both' },
+  );
+  setTimeout(() => wrap.remove(), delay + dur + 80);
+}
+
+function landPulse(node) {
+  if (!node?.classList?.contains('card')) return;
+  node.classList.add('landed');
+  setTimeout(() => node.classList.remove('landed'), 650);
+}
+
+function burstAt(node, colors = ['#ff5b4a', '#ffb03a', '#ffd336'], count = 14) {
+  if (!node || prefersReducedMotion()) return;
+  const r = node.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('span');
+    p.className = 'burst-particle';
+    const size = 5 + Math.random() * 8;
+    p.style.width = `${size}px`;
+    p.style.height = `${size}px`;
+    p.style.left = `${cx}px`;
+    p.style.top = `${cy}px`;
+    p.style.background = colors[i % colors.length];
+    p.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+    fxLayer.appendChild(p);
+    const dx = (Math.random() - 0.5) * r.width * 1.15;
+    const dy = (Math.random() - 0.5) * r.height * 1.35;
+    const dur = 480 + Math.random() * 380;
+    p.animate(
+      [
+        { transform: 'translate(-50%, -50%) scale(.35) rotate(0deg)', opacity: 1 },
+        {
+          transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1) rotate(${Math.random() * 360}deg)`,
+          opacity: 0,
+        },
+      ],
+      { duration: dur, easing: 'cubic-bezier(.17,.85,.32,1)', fill: 'forwards' },
+    );
+    setTimeout(() => p.remove(), dur + 60);
+  }
+}
+
+function glyphFloat(node, glyph, count = 5) {
+  if (!node || prefersReducedMotion()) return;
+  const r = node.getBoundingClientRect();
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('span');
+    el.className = 'fx-glyph';
+    el.textContent = glyph;
+    el.style.left = `${r.left + r.width * (0.2 + Math.random() * 0.6)}px`;
+    el.style.top = `${r.top + r.height * (0.35 + Math.random() * 0.4)}px`;
+    el.style.fontSize = `${16 + Math.random() * 22}px`;
+    fxLayer.appendChild(el);
+    const drift = (Math.random() - 0.5) * 80;
+    const dur = 800 + Math.random() * 500;
+    el.animate(
+      [
+        { transform: 'translate(-50%, -50%) scale(.4) rotate(-12deg)', opacity: 0 },
+        { transform: 'translate(-50%, -72%) scale(1.15) rotate(8deg)', opacity: 1, offset: 0.25 },
+        {
+          transform: `translate(calc(-50% + ${drift}px), -210%) scale(.8) rotate(-8deg)`,
+          opacity: 0,
+        },
+      ],
+      { duration: dur, delay: i * 60, easing: 'ease-out', fill: 'forwards' },
+    );
+    setTimeout(() => el.remove(), dur + i * 60 + 80);
+  }
+}
+
+function ringPulse(node, tone = 'gold') {
+  if (!node || prefersReducedMotion()) return;
+  const r = node.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = `fx-ring ${tone}`;
+  el.style.left = `${r.left + r.width / 2}px`;
+  el.style.top = `${r.top + r.height / 2}px`;
+  el.style.width = `${Math.max(r.width, r.height) * 0.9}px`;
+  el.style.height = `${Math.max(r.width, r.height) * 0.9}px`;
+  fxLayer.appendChild(el);
+  el.animate(
+    [
+      { transform: 'translate(-50%, -50%) scale(.35)', opacity: 0.9 },
+      { transform: 'translate(-50%, -50%) scale(1.18)', opacity: 0 },
+    ],
+    { duration: 720, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' },
+  );
+  setTimeout(() => el.remove(), 780);
+}
+
+function frostOverlay(node, hold = 1100) {
+  if (!node) return;
+  const el = document.createElement('div');
+  el.className = 'fx-overlay frost';
+  node.appendChild(el);
+  setTimeout(() => el.remove(), hold);
+}
+
+function showEventFx(ev) {
+  if (!ev) return 0;
   const name = playerName(ev.playerId) || 'Player';
+  const node = playerNode(ev.playerId);
   if (ev.type === 'draw') {
+    const target = drawTargetNode(ev.playerId, ev.card);
+    flyCard(ev.card, target, 0);
+    if (target) setTimeout(() => landPulse(target), 460);
     showFlash({ card: ev.card, label: `<b>${esc(name)}</b> draws ${esc(cardName(ev.card))}` });
     playSound('draw');
-  } else if (ev.type === 'bust') {
+    return 620;
+  }
+  if (ev.type === 'bust') {
+    node?.classList.add('fx-bust');
+    const dup = node?.querySelector('.num-row .card:last-child');
+    dup?.classList.add('busting');
+    burstAt(node);
     showFlash({ card: ev.card, label: `<b>${esc(name)}</b> busts on ${esc(cardName(ev.card))}!`, tone: 'red' });
     playSound('bust');
     shake();
-  } else if (ev.type === 'freeze') {
+    setTimeout(() => {
+      node?.classList.remove('fx-bust');
+      dup?.classList.remove('busting');
+    }, 950);
+    return 980;
+  }
+  if (ev.type === 'freeze') {
+    if (node) {
+      node.classList.add('fx-freeze');
+      frostOverlay(node);
+      setTimeout(() => node.classList.remove('fx-freeze'), 1100);
+    }
+    glyphFloat(node, '❄', 7);
+    flyCard(ev.card, cardsZone(ev.playerId));
+    ringPulse(node, 'ice');
     showFlash({ card: ev.card, label: `<b>${esc(name)}</b> is frozen`, tone: 'ice' });
     playSound('freeze');
-  } else if (ev.type === 'flip7') {
-    showFlash({ big: 'FLIP 7!', label: `<b>${esc(name)}</b> · +15 bonus`, tone: 'gold' });
-    playSound('flip7');
-    celebrate(60);
-  } else if (ev.type === 'secondChance') {
+    return 1000;
+  }
+  if (ev.type === 'flipThree') {
+    if (node) {
+      node.classList.add('fx-flipthree');
+      const zone = node.querySelector('.cards-zone');
+      for (let i = 0; i < 3; i++) flyCard(null, zone, i * 130, true);
+      setTimeout(() => node.classList.remove('fx-flipthree'), 1050);
+    }
+    glyphFloat(node, '🔄', 3);
+    showFlash({ big: 'FLIP 3', label: `<b>${esc(name)}</b> must flip 3 cards`, tone: '' });
+    playSound('flipThree');
+    return 1080;
+  }
+  if (ev.type === 'secondChance') {
+    if (ev.drawn) return 0; // the draw event already shows the card
+    node?.classList.add('fx-save');
+    ringPulse(node, 'gold');
+    setTimeout(() => ringPulse(node, 'green'), 160);
+    glyphFloat(node, '🍀', 5);
     showFlash({
       card: makeCard('action', 'secondChance'),
       label: `<b>${esc(name)}</b> cancels the duplicate`,
       tone: 'gold',
     });
     playSound('secondChance');
-  } else if (ev.type === 'secondChanceGive') {
+    setTimeout(() => node?.classList.remove('fx-save'), 1050);
+    return 950;
+  }
+  if (ev.type === 'secondChanceGive') {
+    node?.classList.add('fx-save');
+    ringPulse(node, 'green');
+    glyphFloat(node, '🍀', 4);
+    flyCard(makeCard('action', 'secondChance'), cardsZone(ev.playerId));
     showFlash({
       card: makeCard('action', 'secondChance'),
       label: `<b>${esc(name)}</b> gets a Second Chance`,
       tone: 'gold',
     });
     playSound('secondChance');
-  } else if (ev.type === 'flipThree') {
-    showFlash({ big: 'FLIP THREE', label: `<b>${esc(name)}</b> must flip 3 cards`, tone: '' });
-    playSound('flipThree');
-  } else if (ev.type === 'stay') {
-    playSound('stay');
-  } else if (ev.type === 'roundEnd') {
-    playSound('roundEnd');
+    setTimeout(() => node?.classList.remove('fx-save'), 900);
+    return 900;
   }
+  if (ev.type === 'flip7') {
+    showFlash({ big: 'FLIP 7!', label: `<b>${esc(name)}</b> · +15 bonus`, tone: 'gold' });
+    playSound('flip7');
+    celebrate(60);
+    return 900;
+  }
+  if (ev.type === 'stay') {
+    playSound('stay');
+    return 0;
+  }
+  if (ev.type === 'roundEnd') {
+    playSound('roundEnd');
+    return 0;
+  }
+  return 0;
 }
 
 function showFlash({ card = null, big = '', label = '', tone = '' }) {
+  document.querySelectorAll('.draw-flash').forEach((old) => old.remove());
   const el = document.createElement('div');
   el.className = 'draw-flash';
   el.innerHTML = `

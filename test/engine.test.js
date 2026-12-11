@@ -108,6 +108,28 @@ test('Second Chance cancels a duplicate', () => {
   assert.equal(g.playerById('p0').totalScore, 12);
 });
 
+test('state events batch exposes draws for animation and clears on demand', () => {
+  const g = newGame({
+    drawOrder: [
+      makeCard('number', 5), // p0 setup
+      makeCard('number', 3), // p1 setup
+      makeCard('number', 7), // p0 draws
+    ],
+  });
+  assert.ok(g.events.some((e) => e.type === 'draw' && e.setup === true));
+  g.clearEvents();
+  g.turnIndex = 0;
+  assert.equal(g.hit('p0').ok, true);
+  const snapshot = g.publicState();
+  const draw = snapshot.events.find((e) => e.type === 'draw');
+  assert.ok(draw);
+  assert.equal(draw.card.value, 7);
+  assert.equal(draw.setup, undefined);
+  assert.ok(snapshot.events.some((e) => e.type === 'turn'));
+  g.clearEvents();
+  assert.equal(g.publicState().events.length, 0);
+});
+
 test('one flip per turn passes play to the next active player', () => {
   const g = newGame({
     n: 3,

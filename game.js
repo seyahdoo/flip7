@@ -96,6 +96,7 @@ export class Game {
     this.log = [];
     this.logSeq = 0;
     this.lastEvent = null;
+    this.events = [];
     this.eventSeq = 0;
     this.roundSummary = null;
     this.winners = null;
@@ -139,6 +140,12 @@ export class Game {
       card: cloneCard(card),
       ...extra,
     };
+    this.events.push(this.lastEvent);
+    if (this.events.length > 60) this.events.shift();
+  }
+
+  clearEvents() {
+    this.events = [];
   }
 
   countNumbers(p) {
@@ -274,7 +281,7 @@ export class Game {
       this.endRound('deck');
       return done(false);
     }
-    this.emit('draw', player, card);
+    this.emit('draw', player, card, mode === 'setup' ? { setup: true } : {});
     this.logLine(`${player.name} drew ${cardName(card)}.`, 'draw', player.id);
 
     if (card.kind === 'number') {
@@ -312,7 +319,7 @@ export class Game {
     // Action cards
     if (card.value === 'secondChance') {
       player.cards.push(card);
-      this.emit('secondChance', player, card);
+      this.emit('secondChance', player, card, { drawn: true });
       const copies = player.cards.filter(
         (c) => c.kind === 'action' && c.value === 'secondChance',
       );
@@ -699,6 +706,7 @@ export class Game {
       }),
       log: this.log,
       lastEvent: this.lastEvent,
+      events: this.events.map((e) => ({ ...e })),
       roundSummary: this.roundSummary,
       winners: this.winners,
       tieBreak: this.tieBreak,

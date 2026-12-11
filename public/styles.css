@@ -2774,6 +2774,202 @@ a {
   opacity: 0.55;
   margin-top: 4px;
 }
+
+/* ---------- event animations ---------- */
+.fly-card {
+  position: fixed;
+  z-index: 97;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 7px 12px rgba(26, 23, 19, 0.28));
+}
+.fly-card .card {
+  width: 100%;
+  height: 100%;
+}
+.burst-particle {
+  position: fixed;
+  z-index: 96;
+  pointer-events: none;
+}
+.fx-glyph {
+  position: fixed;
+  z-index: 96;
+  pointer-events: none;
+  line-height: 1;
+  filter: drop-shadow(0 3px 4px rgba(26, 23, 19, 0.22));
+}
+.fx-ring {
+  position: fixed;
+  z-index: 95;
+  pointer-events: none;
+  border: 5px solid var(--yellow);
+  border-radius: 50%;
+  box-shadow: 0 0 22px rgba(255, 211, 54, 0.65);
+}
+.fx-ring.ice {
+  border-color: #7fdcf2;
+  box-shadow: 0 0 22px rgba(127, 220, 242, 0.75);
+}
+.fx-ring.green {
+  border-color: #54d97a;
+  box-shadow: 0 0 22px rgba(84, 217, 122, 0.7);
+}
+.fx-overlay {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+}
+.fx-overlay.frost {
+  background:
+    radial-gradient(circle at 18% 20%, rgba(255, 255, 255, 0.9), transparent 34%),
+    radial-gradient(circle at 82% 14%, rgba(255, 255, 255, 0.72), transparent 30%),
+    radial-gradient(circle at 70% 85%, rgba(255, 255, 255, 0.78), transparent 32%),
+    linear-gradient(160deg, rgba(150, 225, 245, 0.42), rgba(210, 245, 255, 0.16));
+  box-shadow: inset 0 0 30px rgba(58, 159, 187, 0.55);
+  animation: frostInOut 1.15s ease forwards;
+}
+@keyframes frostInOut {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.player.fx-bust {
+  animation: bustWobble 0.55s ease;
+}
+@keyframes bustWobble {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0);
+  }
+  15% {
+    transform: translate(-7px, 2px) rotate(-0.6deg);
+  }
+  35% {
+    transform: translate(7px, -3px) rotate(0.6deg);
+  }
+  55% {
+    transform: translate(-4px, 1px) rotate(-0.4deg);
+  }
+  75% {
+    transform: translate(4px, 0) rotate(0.2deg);
+  }
+}
+.player.fx-bust .bust-stamp {
+  animation: stampSlam 0.5s cubic-bezier(0.2, 1.4, 0.35, 1) both;
+}
+@keyframes stampSlam {
+  0% {
+    transform: translate(-50%, -50%) rotate(-24deg) scale(2.6);
+    opacity: 0;
+  }
+  55% {
+    transform: translate(-50%, -50%) rotate(-7deg) scale(0.96);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(-9deg) scale(1);
+    opacity: 1;
+  }
+}
+.card.busting {
+  animation: bustCard 0.75s ease both;
+  z-index: 3;
+}
+.player.status-busted .num-row .card.busting {
+  opacity: 1;
+}
+@keyframes bustCard {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 60, 60, 0.85);
+    filter: brightness(1.4) saturate(1.35);
+  }
+  45% {
+    box-shadow: 0 0 0 11px rgba(255, 60, 60, 0.18);
+    filter: brightness(1.4) saturate(1.35);
+  }
+  100% {
+    box-shadow: 0 0 0 15px rgba(255, 60, 60, 0);
+    filter: none;
+  }
+}
+.player.fx-freeze {
+  animation: freezeShiver 0.5s ease 0.12s;
+}
+@keyframes freezeShiver {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+}
+.player.fx-flipthree {
+  animation: flipThreeGlow 0.95s ease;
+}
+@keyframes flipThreeGlow {
+  0% {
+    box-shadow: 0 4px 0 rgba(26, 23, 19, 0.16);
+  }
+  30% {
+    box-shadow:
+      0 4px 0 rgba(26, 23, 19, 0.16),
+      0 0 0 6px rgba(255, 178, 60, 0.55),
+      0 0 32px rgba(255, 178, 60, 0.6);
+  }
+  100% {
+    box-shadow: 0 4px 0 rgba(26, 23, 19, 0.16);
+  }
+}
+.player.fx-save {
+  animation: saveGlow 1s ease;
+}
+@keyframes saveGlow {
+  0% {
+    box-shadow: 0 4px 0 rgba(26, 23, 19, 0.16);
+  }
+  30% {
+    box-shadow:
+      0 4px 0 rgba(26, 23, 19, 0.16),
+      0 0 0 6px rgba(63, 191, 90, 0.5),
+      0 0 34px rgba(255, 211, 54, 0.65);
+  }
+  100% {
+    box-shadow: 0 4px 0 rgba(26, 23, 19, 0.16);
+  }
+}
+.card.landed {
+  animation: landPop 0.55s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+@keyframes landPop {
+  0% {
+    transform: scale(1.18) rotate(-3deg);
+  }
+  60% {
+    transform: scale(0.96) rotate(1deg);
+  }
+  100% {
+    transform: none;
+  }
+}
 .reaction-float {
   position: fixed;
   bottom: 16%;
