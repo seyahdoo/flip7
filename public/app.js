@@ -466,6 +466,13 @@ function handleState(next) {
     ui.screen = 'game';
   }
 
+  // A new deal (or a return to the lobby) invalidates any draw animations that
+  // are still queued from the previous round — replaying them would show cards
+  // that no longer exist on the table.
+  if (prev && (prev.round !== next.round || (prev.phase !== 'lobby' && next.phase === 'lobby'))) {
+    clearEventFx();
+  }
+
   const batch =
     Array.isArray(next.events) && next.events.length
       ? next.events
@@ -1151,27 +1158,7 @@ function cardBackHtml() {
 
 function extraCardHtml(card) {
   if (!card) return '';
-  if (card.kind === 'modifier') return cardHtml(card, 'mod-mini');
-  return chipHtml(card);
-}
-
-function chipHtml(card) {
-  if (!card) return '';
-  const idAttr = card.id ? ` data-card-id="${esc(card.id)}"` : '';
-  if (card.kind === 'modifier') {
-    const label = card.value === 'x2' ? '×2' : `+${esc(card.value)}`;
-    return `<span class="chipcard mod"${idAttr} title="Score modifier ${label}"><b>${label}</b></span>`;
-  }
-  if (card.kind === 'action') {
-    if (card.value === 'secondChance') {
-      return `<span class="chipcard sc"${idAttr} title="Second Chance">${icon('check', 'icon')} 2nd chance</span>`;
-    }
-    if (card.value === 'freeze') {
-      return `<span class="chipcard freeze"${idAttr} title="Freeze">❄️ Freeze</span>`;
-    }
-    return `<span class="chipcard flip3"${idAttr} title="Flip Three">🔄 Flip 3</span>`;
-  }
-  return '';
+  return cardHtml(card, 'mod-mini');
 }
 
 // ---------------------------------------------------------------------------
@@ -1413,6 +1400,10 @@ function enqueueEventFx(events) {
   // Start after the next paint so the freshly rendered cards are laid out and
   // the flight can aim at their real positions.
   requestAnimationFrame(() => drainEventFx());
+}
+
+function clearEventFx() {
+  fxQueue = [];
 }
 
 function drainEventFx() {

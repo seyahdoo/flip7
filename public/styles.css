@@ -1311,46 +1311,6 @@ a {
   }
 }
 
-/* action / modifier chips in a line */
-.chipcard {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  border: 1.5px solid var(--ink);
-  border-radius: 7px;
-  padding: 4px 6px;
-  font-size: 10px;
-  font-weight: 900;
-  line-height: 1;
-  white-space: nowrap;
-  box-shadow: 0 1.5px 0 rgba(26, 23, 19, 0.18);
-  background: var(--white);
-}
-.chipcard .icon {
-  width: 12px;
-  height: 12px;
-}
-.chipcard.mod {
-  background: var(--ink);
-  color: var(--paper);
-  border-color: var(--ink);
-}
-.chipcard.mod b {
-  color: var(--yellow);
-  font-family: var(--display);
-  font-size: 13px;
-  font-weight: 400;
-}
-.chipcard.sc {
-  background: #c8f7e2;
-}
-.chipcard.freeze {
-  background: var(--ice);
-}
-.chipcard.flip3 {
-  background: #ffd9a8;
-}
-
 /* Large card inside draw overlay */
 .card.card-xl {
   width: 126px;
@@ -1709,6 +1669,17 @@ a {
   bottom: 3px;
   font-size: 4px;
   letter-spacing: 0.1em;
+}
+.mods-row .card.mod-mini.action .act-icon {
+  font-size: 17px;
+}
+.mods-row .card.mod-mini.action .act-name {
+  font-size: 5px;
+  letter-spacing: 0;
+}
+.mods-row .card.mod-mini.action .act-sub {
+  font-size: 3.5px;
+  letter-spacing: 0.08em;
 }
 .num-row {
   display: flex;
