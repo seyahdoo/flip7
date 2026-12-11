@@ -941,7 +941,7 @@ function playerHtml(p) {
         <span class="round-chip ${lineClass}">${roundText}</span>
       </div>
       <div class="cards-zone">
-        <div class="mods-row">${others.map(chipHtml).join('')}</div>
+        <div class="mods-row">${others.map(extraCardHtml).join('')}</div>
         <div class="num-row">
           ${
             nums.length
@@ -1139,6 +1139,12 @@ function cardHtml(card, extra = '') {
 
 function cardBackHtml() {
   return `<div class="card back" aria-hidden="true"><span class="big">7</span></div>`;
+}
+
+function extraCardHtml(card) {
+  if (!card) return '';
+  if (card.kind === 'modifier') return cardHtml(card, 'mod-mini');
+  return chipHtml(card);
 }
 
 function chipHtml(card) {

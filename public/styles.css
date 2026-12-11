@@ -1675,8 +1675,30 @@ a {
 .mods-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px;
-  min-height: 19px;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 0;
+}
+.mods-row .card.mod-mini {
+  width: clamp(30px, 5.2vw, 39px);
+  height: clamp(42px, 7.3vw, 55px);
+  border-radius: 6px;
+}
+.mods-row .card.mod-mini .big {
+  font-size: clamp(13px, 2.1vw, 17px);
+  letter-spacing: -0.02em;
+}
+.mods-row .card.mod-mini .corner {
+  font-size: 7px;
+}
+.mods-row .card.mod-mini .corner.tl {
+  top: 2px;
+  left: 3px;
+}
+.mods-row .card.mod-mini .mod-sub {
+  bottom: 3px;
+  font-size: 4px;
+  letter-spacing: 0.1em;
 }
 .num-row {
   display: flex;
