@@ -5,7 +5,6 @@ const fxLayer = document.getElementById('fx-layer');
 const toastLayer = document.getElementById('toasts');
 
 const TARGET_OPTIONS = [100, 150, 200, 300];
-const REACTIONS = ['😂', '🔥', '😱', '👏', '❄️', '💥', '🃏', '🎉'];
 const NUM_COLORS = {
   0: ['#737a86', '#ffffff'],
   1: ['#ef4444', '#ffffff'],
@@ -393,9 +392,6 @@ function setupSocket() {
     if (payload?.message) toast(payload.message, payload.type || 'error');
   });
 
-  socket.on('reaction', (payload) => {
-    showReaction(payload);
-  });
 
   socket.on('session:replaced', () => {
     clearSession();
@@ -1179,13 +1175,6 @@ function tableFooterHtml() {
   const latest = state.log?.[0];
   return `
   <footer class="table-footer">
-    <div class="reactions" aria-label="Reactions">
-      <span class="reactions-label">React</span>
-      ${REACTIONS.map(
-        (emoji) =>
-          `<button class="reaction-btn" data-action="reaction" data-emoji="${esc(emoji)}" aria-label="React ${esc(emoji)}" title="React ${esc(emoji)}">${emoji}</button>`,
-      ).join('')}
-    </div>
   </footer>`;
 }
 
@@ -1903,17 +1892,6 @@ function showEventFx(ev) {
 }
 
 
-function showReaction(payload) {
-  if (!payload?.emoji) return;
-  const el = document.createElement('div');
-  el.className = 'reaction-float';
-  el.style.left = `${12 + Math.random() * 76}vw`;
-  el.style.bottom = `${12 + Math.random() * 18}vh`;
-  el.innerHTML = `<span class="emoji">${esc(payload.emoji)}</span><span class="who">${esc(payload.name || '')}</span>`;
-  fxLayer.appendChild(el);
-  setTimeout(() => el.remove(), 2900);
-  playSound('reaction');
-}
 
 function celebratoryColors() {
   return ['#ff6b2c', '#ffd336', '#17b8a6', '#3fbf5a', '#4f8cff', '#d946ef', '#fff8e8'];
@@ -2013,8 +1991,6 @@ function playSound(name) {
   } else if (name === 'fanfare') {
     [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.1, 0.3, 'triangle', 0.045));
     tone(1568, 0.5, 0.6, 'sine', 0.04);
-  } else if (name === 'reaction') {
-    tone(620 + Math.random() * 300, 0, 0.07, 'sine', 0.03);
   }
 }
 
@@ -2091,12 +2067,6 @@ document.addEventListener('click', (e) => {
     closeModal();
     return;
   }
-  if (action === 'open-log') {
-    playSound('click');
-    ui.modal = 'log';
-    render();
-    return;
-  }
   if (action === 'leave') {
     playSound('click');
     ui.modal = 'leave';
@@ -2167,13 +2137,6 @@ document.addEventListener('click', (e) => {
     playSound('click');
     const event = state.pending.type === 'sc-give' ? 'game:choose-second-chance' : 'game:choose-target';
     doAction(event, { targetId });
-    return;
-  }
-  if (action === 'reaction') {
-    const emoji = el.dataset.emoji;
-    if (!emoji) return;
-    playSound('click');
-    socket.emit('reaction', { emoji }, () => {});
     return;
   }
   if (action === 'next-round') {

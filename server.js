@@ -91,7 +91,6 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 18;
 const MIN_PLAYERS = 2;
 const ALLOWED_TARGETS = [100, 150, 200, 300];
-const REACTIONS = ['😂', '🔥', '😱', '👏', '❄️', '💥', '🃏', '🤞', '🎉', '😭', '🫠', '🍀'];
 const DISCONNECT_AUTOPLAY_MS = 20000;
 const HOST_TRANSFER_MS = 15000;
 const LOBBY_DROP_MS = 90000;
@@ -160,7 +159,6 @@ function makeRoom(hostPlayer) {
     botActionFor: null,
     hostTimer: null,
     removeTimers: new Map(),
-    lastReaction: 0,
   };
 }
 
@@ -716,23 +714,6 @@ io.on('connection', (socket) => {
     room.game = null;
     touch(room);
     broadcast(room);
-    if (typeof ack === 'function') ack({ ok: true });
-  });
-
-  socket.on('reaction', ({ emoji } = {}, ack) => {
-    const ctx = loadRoom(socket);
-    if (!ctx) return ackError(ack, 'You are not in a room.');
-    const { room, player } = ctx;
-    if (!REACTIONS.includes(emoji)) return ackError(ack, 'Unknown reaction.');
-    const now = Date.now();
-    if (now - room.lastReaction < 350) return ackError(ack, 'Slow down!');
-    room.lastReaction = now;
-    io.to(room.code).emit('reaction', {
-      id: crypto.randomUUID(),
-      playerId: player.id,
-      name: player.name,
-      emoji,
-    });
     if (typeof ack === 'function') ack({ ok: true });
   });
 
