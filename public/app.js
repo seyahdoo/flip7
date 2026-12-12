@@ -915,8 +915,8 @@ function playerHtml(p) {
   const lineClass = p.status === 'busted' ? 'zero' : p.flip7 ? 'flip' : roundScore > 0 ? 'plus' : '';
   const roundText =
     p.status === 'busted'
-      ? 'Bust · 0'
-      : `${resultsPhase ? '+' : 'On the line: +'}${roundScore}`;
+      ? ''
+      : `${roundScore}`;
   const targetLabel = pending
     ? pending.type === 'sc-give'
       ? isMe
