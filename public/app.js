@@ -459,6 +459,15 @@ function handleState(next) {
   if (!next) return;
   const prev = state;
   const prevPhase = prev?.phase;
+  // Capture the current table before replacing it so a new deal can sweep the
+  // previous round's cards into the discard pile.
+  const clearingRound = !!(
+    prev &&
+    prev.phase !== 'lobby' &&
+    next.phase !== 'lobby' &&
+    prev.round !== next.round
+  );
+  const discardCards = clearingRound ? captureDiscardCards() : [];
   state = next;
 
   if (next.phase === 'lobby') {
@@ -472,6 +481,15 @@ function handleState(next) {
   // that no longer exist on the table.
   if (prev && (prev.round !== next.round || (prev.phase !== 'lobby' && next.phase === 'lobby'))) {
     clearEventFx();
+  }
+
+  if (discardCards.length && !prefersReducedMotion()) {
+    tableClearFx = true;
+    // Hold the freshly dealt cards back until the old table has been swept away.
+    for (const p of next.players || []) {
+      for (const c of p.cards || []) if (c.id) hiddenFxCardIds.add(c.id);
+    }
+    enqueueEventFx([{ type: 'clearTable', cards: discardCards }]);
   }
 
   const batch =
@@ -997,6 +1015,17 @@ function statusFor(p) {
 }
 
 function turnPanelHtml() {
+  if (tableClearFx && fxActive()) {
+    return `
+    <div class="turn-panel">
+      <div class="turn-main">
+        <div class="turn-kicker"><span class="dot-live"></span> New round</div>
+        <h2 class="turn-title">Clearing the table…</h2>
+        <p class="turn-sub">Last round's cards are heading to the discard pile.</p>
+      </div>
+      <div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> Shuffling…</span></div>
+    </div>`;
+  }
   if (pendingHeld()) {
     const held = state.pending;
     return `
@@ -1449,9 +1478,29 @@ const bustHold = new Set();
 // Card IDs that are waiting for a draw/fly animation. Kept in a set so
 // renders (which rebuild the DOM) can keep them hidden until revealed.
 const hiddenFxCardIds = new Set();
+// True while the previous round's cards are flying to the discard pile.
+let tableClearFx = false;
 
 function fxActive() {
   return fxDraining || fxQueue.length > 0;
+}
+
+// Snapshot the visible table cards and their screen positions before a new
+// round replaces the DOM.
+function captureDiscardCards() {
+  if (prefersReducedMotion()) return [];
+  const cards = [];
+  for (const el of document.querySelectorAll('.players-grid [data-card-id]')) {
+    const style = getComputedStyle(el);
+    if (style.visibility === 'hidden' || style.display === 'none') continue;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+    cards.push({
+      html: el.outerHTML,
+      rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+    });
+  }
+  return cards;
 }
 
 // While animations are still playing, the consequences of the draw (a target
@@ -1480,6 +1529,7 @@ function onFxIdle() {
     revealAllHiddenFxCards();
   }
   bustHold.clear();
+  tableClearFx = false;
   // The held "Drawing…" panel (and any pending prompt) must be replaced with
   // the settled table now that the queue is empty.
   if (ui.screen === 'game' && state) render();
@@ -1538,6 +1588,10 @@ function clearEventFx() {
   fxQueue = [];
   bustHold.clear();
   hiddenFxCardIds.clear();
+  tableClearFx = false;
+  // Drop any in-flight clones from the previous round so they can't drift over
+  // the new deal.
+  document.querySelectorAll('#fx-layer .fly-card').forEach((el) => el.remove());
 }
 
 function drainEventFx() {
@@ -1680,6 +1734,51 @@ function flyCard(card, target, delay = 0, faceDown = false) {
   }, delay + dur);
 }
 
+// The discard pile is hidden in compact layouts, so aim at the top edge of the
+// table strip instead when there is no visible pile to land on.
+function discardTargetRect() {
+  const discard = document.querySelector('.discard-stack');
+  const rect = discard?.getBoundingClientRect();
+  if (rect && rect.width) return rect;
+  const strip = document.querySelector('.table-strip');
+  const s = strip?.getBoundingClientRect();
+  if (!s || !s.width) return null;
+  return { left: s.right - 66, top: s.top + 6, width: 44, height: 60 };
+}
+
+function flyCardToDiscard(item, to, index) {
+  if (prefersReducedMotion() || !item?.rect) return;
+  const from = item.rect;
+  if (!from.width || !from.height) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'fly-card discard-fly';
+  wrap.style.left = `${from.left}px`;
+  wrap.style.top = `${from.top}px`;
+  wrap.style.width = `${from.width}px`;
+  wrap.style.height = `${from.height}px`;
+  wrap.innerHTML = item.html;
+  fxLayer.appendChild(wrap);
+
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  const scale = Math.min(0.5, Math.max(0.16, to.width / from.width));
+  const delay = Math.min(index * 10, 180);
+  const dur = 420;
+  wrap.animate(
+    [
+      { transform: 'translate(0, 0) rotate(-5deg) scale(1)', opacity: 1 },
+      {
+        transform: `translate(${dx * 0.55}px, ${dy * 0.55 - 34}px) rotate(9deg) scale(0.78)`,
+        opacity: 0.95,
+        offset: 0.55,
+      },
+      { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(${scale})`, opacity: 0 },
+    ],
+    { duration: dur, delay, easing: 'cubic-bezier(.3,.7,.4,1)', fill: 'both' },
+  );
+  setTimeout(() => wrap.remove(), delay + dur + 60);
+}
+
 function landPulse(node) {
   if (!node?.classList?.contains('card')) return;
   node.classList.add('landed');
@@ -1777,6 +1876,13 @@ function frostOverlay(node, hold = 1100) {
 
 function showEventFx(ev) {
   if (!ev) return 0;
+  if (ev.type === 'clearTable') {
+    const to = discardTargetRect();
+    if (!to) return 0;
+    ev.cards.forEach((item, i) => flyCardToDiscard(item, to, i));
+    playSound('clear');
+    return 760;
+  }
   const name = playerName(ev.playerId) || 'Player';
   const node = playerNode(ev.playerId);
   if (ev.type === 'draw') {
@@ -1959,6 +2065,9 @@ function playSound(name) {
   } else if (name === 'stay') {
     tone(500, 0, 0.07, 'triangle', 0.035);
     tone(650, 0.06, 0.08, 'sine', 0.028);
+  } else if (name === 'clear') {
+    tone(340, 0, 0.1, 'triangle', 0.028, 250);
+    tone(230, 0.07, 0.16, 'sine', 0.022, 150);
   } else if (name === 'flip7') {
     [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.085, 0.22, 'triangle', 0.045));
     tone(1319, 0.36, 0.5, 'sine', 0.035);
