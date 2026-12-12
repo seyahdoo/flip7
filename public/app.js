@@ -1112,7 +1112,7 @@ function turnPanelHtml() {
           ? 'A FLIP 7 ended the round on the spot. Everyone keeps what they banked.'
           : 'All players are banked or busted. Here is the damage.';
     return `
-    <div class="turn-panel results-summary">
+    <div class="turn-panel">
       <div class="turn-main">
         <div class="turn-kicker"><span class="dot-live"></span> ${
           isGameEnd ? 'Game over' : 'Round complete'

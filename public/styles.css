@@ -159,6 +159,23 @@ a {
   z-index: 1;
   min-height: 100vh;
 }
+.turn-panel .turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-panel .turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
+}
 
 /* ============================================================
    Boot
@@ -218,6 +235,23 @@ a {
   50% {
     transform: translateY(-8px);
   }
+}
+.turn-panel .turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-panel .turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
 }
 
 /* ============================================================
@@ -375,6 +409,23 @@ a {
   background: rgba(26, 23, 19, 0.12);
   border: 0;
   margin: 18px 0;
+}
+.turn-panel .turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-panel .turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
 }
 
 /* ============================================================
@@ -714,6 +765,23 @@ a {
 .entry-note strong {
   color: var(--ink);
 }
+.turn-panel .turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-panel .turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
+}
 
 /* ============================================================
    Game shell / header
@@ -838,6 +906,23 @@ a {
   to {
     transform: rotate(360deg);
   }
+}
+.turn-panel .turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-panel .turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
 }
 
 /* ============================================================
@@ -1109,7 +1194,33 @@ a {
 .turn-panel.pending .turn-title {
   color: var(--yellow);
 }
-.target-hint {
+
+/* Keep turn panel same size for both pending and results states */
+.turn-main {
+  min-width: 0;
+  flex: 1;
+  position: relative;
+  z-index: 1;
+}
+
+.turn-panel .results-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+  position: relative;
+  z-index: 1;
+}
+.turn-panel .results-actions .btn {
+  flex: 0 0 auto;
+}
+.turn-wait {
+  font-size: 12px;
+  font-weight: 800;
+  color: rgba(255, 248, 232, 0.55);
+}
+.turn-panel .results-table-wrap {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1121,10 +1232,65 @@ a {
   color: var(--yellow);
   animation: softPulse 1.3s infinite;
 }
-@keyframes softPulse {
+.turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
+}
+.turn-panel .turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-panel .turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
+}
+
+/* ============================================================
+    Cards
+    ============================================================ */
+.card {
   50% {
     opacity: 0.55;
   }
+}
+.turn-panel .turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-panel .turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
 }
 
 /* ============================================================
@@ -1347,6 +1513,23 @@ a {
   height: 76px;
   border-width: 2px;
   border-radius: 10px;
+}
+.turn-panel .turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-panel .turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
 }
 
 /* ============================================================
@@ -1800,6 +1983,23 @@ a {
   padding: 2px 6px;
   white-space: nowrap;
 }
+.turn-panel .turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-panel .turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
+}
 
 /* ============================================================
    Table footer
@@ -2158,6 +2358,23 @@ a {
 .start-hint b {
   color: var(--ink);
 }
+.turn-panel .turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-panel .turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
+}
 
 /* ============================================================
    Modals
@@ -2271,10 +2488,14 @@ a {
     transform: translateY(8px);
   }
 }
-.results-summary .turn-main {
-  flex: 1 1 240px;
+.turn-panel .turn-main {
+  min-width: 0;
+  flex: 1;
+  position: relative;
+  z-index: 1;
 }
-.results-summary .results-actions {
+
+.turn-kicker {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2504,6 +2725,23 @@ a {
 }
 .scoring-note b {
   color: var(--ink);
+}
+.turn-panel .turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-panel .turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
 }
 
 /* ============================================================
@@ -2897,6 +3135,23 @@ body.shake .app {
     transform: translate(3px, 0);
   }
 }
+.turn-panel .turn-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 232, 0.6);
+  margin-bottom: 4px;
+}
+.turn-panel .turn-kicker .dot-live {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 3px rgba(63, 191, 90, 0.2);
+}
 
 /* ============================================================
    Responsive
@@ -3042,14 +3297,14 @@ body.shake .app {
   .table-strip.with-results {
     position: static;
   }
-  .results-summary .results-actions {
+  .results-actions {
     margin-left: 0;
     width: 100%;
   }
-  .results-summary .results-actions .btn {
+  .results-actions .btn {
     flex: 1;
   }
-  .results-table-wrap .score-table {
+  .turn-panel .results-table-wrap .score-table {
     min-width: 0;
   }
   .score-table th {
