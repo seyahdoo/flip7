@@ -42,7 +42,7 @@ const ACTION_META = {
   },
   secondChance: {
     label: 'Second Chance',
-    icon: '🍀',
+    icon: '♥',
     cls: 'sc',
     verb: 'give it to',
     pick: 'Tap a highlighted player to hand over the extra Second Chance.',
@@ -64,7 +64,7 @@ const LOG_ICONS = {
   round: '🏁',
   turn: '▶️',
   stay: '✋',
-  secondChance: '🍀',
+  secondChance: '♥',
   flipThree: '🔄',
   gameEnd: '🏆',
   tieBreak: '⚖️',
