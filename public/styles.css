@@ -1251,12 +1251,12 @@ a {
   color: #0c5368;
 }
 .card.action.flip3 {
-  background: linear-gradient(160deg, #ffe9c8, #ffc25c);
-  color: #5d3300;
+  background: linear-gradient(160deg, #fff6c7, #ffd84d);
+  color: #5a3d00;
 }
 .card.action.sc {
-  background: linear-gradient(160deg, #e2fff4, #a9f2d1);
-  color: #0b5d3c;
+  background: linear-gradient(160deg, #ffd8d8, #ff8a8a);
+  color: #7a1212;
 }
 .card.action.sc .act-icon {
   color: #e53935;
