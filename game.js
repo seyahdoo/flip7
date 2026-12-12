@@ -222,6 +222,7 @@ export class Game {
     }
     this.logLine(`Round ${this.round} — ${this.players[this.dealerIndex].name} deals.`, 'round');
 
+    // Start the initial deal - emit draw events so they animate properly.
     const order = [];
     for (let i = 0; i < this.players.length; i++) {
       order.push((this.dealerIndex + i) % this.players.length);
@@ -232,7 +233,7 @@ export class Game {
   dealInitial(order, pos) {
     if (this.phase !== 'setup') return;
 
-    // Phase 1: Everyone draws one card in turn order. Collect them without resolving.
+    // Phase 1: Everyone draws one card in turn order. Fly animations play, no pauses.
     const initialDraws = [];
     let drawIdx = 0;
     while (drawIdx < order.length) {
@@ -250,36 +251,9 @@ export class Game {
 
       this.emit('draw', p, card, { setup: true });
       this.logLine(`${p.name} drew ${cardName(card)}.`, 'draw', p.id);
-      initialDraws.push({ player: p, card });
-      drawIdx++;
-    }
-
-    // Phase 2: Resolve all cards in turn order starting from dealer.
-    let resolveIdx = 0;
-    const playersInOrder = [];
-    for (let i = 0; i < this.players.length; i++) {
-      const idx = (this.dealerIndex + i) % this.players.length;
-      const p = this.players[idx];
-      if (this.isActive(p)) {
-        playersInOrder.push({ index: i, player: p, drawIdx: resolveIdx });
-        resolveIdx++;
-      } else {
-        resolveIdx++;
-      }
-    }
-
-    while (resolveIdx < initialDraws.length) {
-      const slot = playersInOrder[resolveIdx - this.dealerIndex] || { player: null };
-      if (!slot.player) {
-        resolveIdx++;
-        continue;
-      }
-
-      const drawInfo = initialDraws[slot.drawIdx];
-      const p = drawInfo.player;
-      const card = drawInfo.card;
-
-      // Resolve this card now.
+      
+      // Resolve immediately for non-action cards (number/modifier/secondChance).
+      // Action cards are handled in Phase 2.
       if (card.kind === 'number') {
         if (this.hasNumber(p, card.value)) {
           if (this.hasSecondChance(p)) {
@@ -305,19 +279,55 @@ export class Game {
         }
       } else if (card.kind === 'modifier') {
         p.cards.push(card);
+      } else if (card.value === 'secondChance') {
+        // Second Chance drawn - add to hand and emit event
+        p.cards.push(card);
+        this.emit('secondChance', p, card, { drawn: true });
+        this.logLine(`${p.name} drew ${cardName(card)}.`, 'secondChance', p.id);
+      } else if (['freeze', 'flipThree'].includes(card.value)) {
+        // Action cards: emit the draw animation and store for Phase 2 resolution.
+        initialDraws.push({ player: p, card });
+      }
+
+      drawIdx++;
+    }
+
+    // If no action cards to resolve in this round, finish setup immediately.
+    if (initialDraws.length === 0) {
+      this.finishSetup();
+      return;
+    }
+
+    // Phase 2: Resolve all action cards in turn order (preserving original drawIdx).
+    let resolveIdx = 0;
+    
+    const continuePhase2 = () => {
+      if (resolveIdx >= initialDraws.length) {
+        this.finishSetup();
+        return;
+      }
+      
+      const drawInfo = initialDraws[resolveIdx];
+      const p = drawInfo.player;
+      const card = drawInfo.card;
+
+      if (card.value === 'secondChance') {
+        // Second Chance - add to hand and emit event
+        p.cards.push(card);
+        this.emit('secondChance', p, card, { drawn: true });
+        this.logLine(`${p.name} drew ${cardName(card)}.`, 'secondChance', p.id);
       } else {
-        // Action card — pause for target selection.
+        // Action cards (freeze/flipThree) - pause for target selection.
         this.pauseTarget(p, card, (target) => {
           this.applyAction(p, card, target, () => {
             resolveIdx++;
-            this.dealInitial(order, null);
-            return;
+            continuePhase2();
           });
         });
       }
-    }
-
-    this.finishSetup();
+    };
+    
+    continuePhase2();
   }
 
   finishSetup() {

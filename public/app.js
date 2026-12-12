@@ -480,9 +480,7 @@ function handleState(next) {
   if (discardCards.length && !prefersReducedMotion()) {
     tableClearFx = true;
     // Hold the freshly dealt cards back until the old table has been swept away.
-    for (const p of next.players || []) {
-      for (const c of p.cards || []) if (c.id) hiddenFxCardIds.add(c.id);
-    }
+    // Only hide cards that have associated draw/animation events coming in this batch.
     enqueueEventFx([{ type: 'clearTable', cards: discardCards }]);
   }
 
@@ -494,7 +492,7 @@ function handleState(next) {
         : [];
   const maxSeq = batch.reduce((m, e) => Math.max(m, e?.seq || 0), 0);
   if (maxSeq > lastEventSeen) {
-    const fresh = batch.filter((e) => e && e.seq > lastEventSeen && e.type !== 'turn' && !e.setup);
+    const fresh = batch.filter((e) => e && e.seq > lastEventSeen && e.type !== 'turn');
     const isFirstState = lastEventSeen === 0;
     lastEventSeen = maxSeq;
     if (!isFirstState && fresh.length) enqueueEventFx(fresh);
