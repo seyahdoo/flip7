@@ -1405,7 +1405,7 @@ function resultsActionsHtml() {
   }
   if (state.phase === 'gameEnd') {
     return `
-      <button class="btn btn-primary" data-action="play-again" ${ui.busy ? 'disabled' : ''}>${icon('refresh', 'icon icon-sm')} Play again</button>
+      <button class="btn btn-primary" data-action="play-again" ${ui.busy ? 'disabled' : ''}>${icon('refresh', 'icon icon-sm')} Play again<small class="kbd-hint">Space</small></button>
       <button class="btn btn-sm" data-action="to-lobby" ${ui.busy ? 'disabled' : ''}>Lobby</button>`;
   }
   return `<button class="btn btn-primary" data-action="next-round" ${ui.busy ? 'disabled' : ''}>${state.tieBreak ? 'Sudden-death round' : 'Next round'} ${icon('arrow', 'icon icon-sm')}<small class="kbd-hint">Space</small></button>`;
@@ -2072,19 +2072,21 @@ document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const typing = e.target.matches?.('input, textarea, select');
   if (typing) return;
-  // Space starts the next round (host only). Handled even when a button has
-  // focus, so it never triggers some other focused button by accident.
+  // Space triggers the host's primary round/game-end action. Handled even when a
+  // button has focus, so it never triggers some other focused button by accident.
   if (e.key === ' ' || e.code === 'Space') {
-    if (
-      state?.phase === 'roundEnd' &&
-      state.hostId === me?.playerId &&
-      !fxActive() &&
-      !ui.busy
-    ) {
-      e.preventDefault();
-      if (e.repeat) return;
-      playSound('click');
-      doAction('game:next-round', {});
+    if (state?.hostId === me?.playerId && !fxActive() && !ui.busy) {
+      if (state?.phase === 'roundEnd') {
+        e.preventDefault();
+        if (e.repeat) return;
+        playSound('click');
+        doAction('game:next-round', {});
+      } else if (state?.phase === 'gameEnd') {
+        e.preventDefault();
+        if (e.repeat) return;
+        playSound('click');
+        doAction('game:play-again', {});
+      }
     }
     return;
   }
