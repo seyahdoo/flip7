@@ -231,18 +231,92 @@ export class Game {
 
   dealInitial(order, pos) {
     if (this.phase !== 'setup') return;
-    while (pos < order.length) {
-      const p = this.players[order[pos]];
-      pos++;
-      if (!this.isActive(p)) continue;
-      this.drawAndResolve(p, 'setup', () => {
-        // A bust or freeze just knocks this player out; keep dealing.
-        // A Flip 7 ends the round, which changes the phase.
-        if (this.phase !== 'setup') return;
-        this.dealInitial(order, pos);
-      });
-      return;
+
+    // Phase 1: Everyone draws one card in turn order. Collect them without resolving.
+    const initialDraws = [];
+    let drawIdx = 0;
+    while (drawIdx < order.length) {
+      const p = this.players[order[drawIdx]];
+      if (!this.isActive(p)) {
+        drawIdx++;
+        continue;
+      }
+
+      const card = this.draw();
+      if (!card) {
+        this.endRound('deck');
+        return;
+      }
+
+      this.emit('draw', p, card, { setup: true });
+      this.logLine(`${p.name} drew ${cardName(card)}.`, 'draw', p.id);
+      initialDraws.push({ player: p, card });
+      drawIdx++;
     }
+
+    // Phase 2: Resolve all cards in turn order starting from dealer.
+    let resolveIdx = 0;
+    const playersInOrder = [];
+    for (let i = 0; i < this.players.length; i++) {
+      const idx = (this.dealerIndex + i) % this.players.length;
+      const p = this.players[idx];
+      if (this.isActive(p)) {
+        playersInOrder.push({ index: i, player: p, drawIdx: resolveIdx });
+        resolveIdx++;
+      } else {
+        resolveIdx++;
+      }
+    }
+
+    while (resolveIdx < initialDraws.length) {
+      const slot = playersInOrder[resolveIdx - this.dealerIndex] || { player: null };
+      if (!slot.player) {
+        resolveIdx++;
+        continue;
+      }
+
+      const drawInfo = initialDraws[slot.drawIdx];
+      const p = drawInfo.player;
+      const card = drawInfo.card;
+
+      // Resolve this card now.
+      if (card.kind === 'number') {
+        if (this.hasNumber(p, card.value)) {
+          if (this.hasSecondChance(p)) {
+            const sc = this.secondChanceCard(p);
+            this.discard.push(card);
+            this.removeCard(sc.id);
+            this.discard.push(sc);
+            this.emit('secondChance', p, card);
+            this.logLine(
+              `${p.name} used Second Chance — duplicate ${card.value} discarded.`,
+              'secondChance',
+              p.id,
+            );
+          } else {
+            this.bust(p, card);
+          }
+        } else {
+          p.cards.push(card);
+          if (this.countNumbers(p) === 7) {
+            this.flip7(p);
+            return;
+          }
+        }
+      } else if (card.kind === 'modifier') {
+        p.cards.push(card);
+      } else {
+        // Action card — pause for target selection.
+        this.pauseTarget(p, card, (target) => {
+          this.applyAction(p, card, target, () => {
+            resolveIdx++;
+            this.dealInitial(order, null);
+            return;
+          });
+        });
+      }
+    }
+
     this.finishSetup();
   }
 
