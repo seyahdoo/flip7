@@ -868,13 +868,11 @@ function gameHtml() {
 
     ${!ui.connected ? `<div class="conn-banner"><span class="spin"></span> Connection lost — trying to reconnect…</div>` : ''}
 
-    <section class="table-strip">
+    <section class="table-strip${state.phase === 'roundEnd' || state.phase === 'gameEnd' ? ' with-results' : ''}">
       ${pileHtml('deck')}
       ${turnPanelHtml()}
       ${pileHtml('discard')}
     </section>
-
-    ${resultsSectionHtml()}
 
     <section class="players-grid">
       ${state.players.map(playerHtml).join('')}
@@ -1110,25 +1108,28 @@ function turnPanelHtml() {
   }
 
   if (state.phase === 'roundEnd' || state.phase === 'gameEnd') {
-    const winner = state.phase === 'gameEnd' ? playerById(state.winners?.[0]) : null;
+    const isGameEnd = state.phase === 'gameEnd';
+    const winner = isGameEnd ? playerById(state.winners?.[0]) : null;
+    const sub = isGameEnd
+      ? `${esc(winner?.name || 'The winner')} takes the game with ${winner?.totalScore || 0} points.`
+      : state.tieBreak
+        ? 'The top score is tied at the target — play another round to break it.'
+        : state.lastEvent?.type === 'roundEnd' && state.lastEvent.reason === 'flip7'
+          ? 'A FLIP 7 ended the round on the spot. Everyone keeps what they banked.'
+          : 'All players are banked or busted. Here is the damage.';
     return `
     <div class="turn-panel results-summary">
       <div class="turn-main">
-        <div class="turn-kicker"><span class="dot-live"></span> ${state.phase === 'gameEnd' ? 'Game over' : 'Round complete'}</div>
-        <h2 class="turn-title">${winner ? `${esc(winner.name)} wins!` : state.tieBreak ? 'Tied at the top!' : 'Round counted.'}</h2>
-        <p class="turn-sub">${
-          state.tieBreak
-            ? 'The top score is tied at the target — play another round to break it.'
-            : state.phase === 'gameEnd'
-              ? `${esc(winner?.name || 'The winner')} takes the game with ${winner?.totalScore} points.`
-              : 'Scores are counted below. Banked lines stay on the table until the next deal.'
-        }</p>
+        <div class="turn-kicker"><span class="dot-live"></span> ${
+          isGameEnd ? 'Game over' : 'Round complete'
+        } · target ${state.targetScore}</div>
+        <h2 class="turn-title">${
+          isGameEnd ? `${esc(winner?.name || 'The winner')} wins!` : state.tieBreak ? 'Tied at the top!' : 'Round counted.'
+        }</h2>
+        <p class="turn-sub">${sub}</p>
       </div>
-      <div class="turn-actions waiting">
-        <span class="waiting-pill"><span class="dot-live"></span> ${
-          state.phase === 'gameEnd' ? 'Game over' : 'Round over'
-        }</span>
-      </div>
+      <div class="results-actions">${resultsActionsHtml()}</div>
+      <div class="results-table-wrap">${isGameEnd ? gameEndTableHtml() : roundEndTableHtml()}</div>
     </div>`;
   }
 
@@ -1340,45 +1341,6 @@ function leaveBody() {
   return `
     <p style="font-size:14px;line-height:1.55;font-weight:700;margin:0 0 10px">Leave the game in progress?</p>
     <p class="muted" style="font-size:12.5px;line-height:1.55;font-weight:700;margin:0">Your seat stays on the table and the server will auto-play your turns. You won't be able to reclaim it from this browser.</p>`;
-}
-
-function resultsSectionHtml() {
-  if (!state || (state.phase !== 'roundEnd' && state.phase !== 'gameEnd')) return '';
-  if (resultsHeld()) return '';
-  const isGameEnd = state.phase === 'gameEnd';
-  const winner = isGameEnd ? playerById(state.winners?.[0]) : null;
-  const sorted = [...state.players].sort(
-    (a, b) => b.totalScore - a.totalScore || b.roundScore - a.roundScore,
-  );
-  const leader = sorted[0] || null;
-  const kicker = isGameEnd
-    ? `Game over · target ${state.targetScore}`
-    : `Round ${state.round} · target ${state.targetScore}`;
-  const sub = isGameEnd
-    ? `${esc(winner?.name || 'The champion')} wins with ${winner?.totalScore || 0} points.`
-    : state.tieBreak
-      ? `The leaders are tied at ${leader?.totalScore || 0}. Play another round to break the tie.`
-      : state.lastEvent?.type === 'roundEnd' && state.lastEvent.reason === 'flip7'
-        ? 'A FLIP 7 ended the round on the spot. Everyone keeps what they banked.'
-        : 'All players are banked or busted. Here is the damage.';
-
-  return `
-  <section class="results-section" aria-label="${isGameEnd ? 'Final scores' : 'Round scores'}">
-    <header class="results-head">
-      <div class="results-head-main">
-        <div class="results-kicker"><span class="dot-live"></span> ${esc(kicker)}</div>
-        <h2 class="results-title">${isGameEnd ? 'Final scores' : 'Round scores'}</h2>
-        <p class="results-sub">${sub}</p>
-      </div>
-      <div class="results-actions">${resultsActionsHtml()}</div>
-    </header>
-    ${
-      state.tieBreak
-        ? `<div class="scoring-note results-note"><b>Sudden death:</b> everyone keeps playing until one player has the highest score at or above ${state.targetScore}.</div>`
-        : ''
-    }
-    <div class="results-table-wrap">${isGameEnd ? gameEndTableHtml() : roundEndTableHtml()}</div>
-  </section>`;
 }
 
 function roundEndTableHtml() {
@@ -2372,5 +2334,14 @@ ui.codeValue = roomParam;
 render();
 fetchInfo();
 setupSocket();
+
+// TEMP DEBUG HOOK
+if (params.get('debug') === '1') {
+  window.__flip7 = {
+    setSession(nextMe) { me = nextMe; },
+    feed(next) { handleState(next); },
+    disconnect() { socket?.disconnect(); },
+  };
+}
 
 

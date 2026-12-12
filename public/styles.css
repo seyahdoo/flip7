@@ -2339,14 +2339,11 @@ a {
   min-width: 150px;
 }
 
-/* Inline results */
-.results-section {
-  margin-top: 16px;
-  border: 2.5px solid var(--ink);
-  border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.62);
-  box-shadow: 0 4px 0 rgba(26, 23, 19, 0.14);
-  padding: 14px 16px 16px;
+/* Results live inside the turn panel */
+.turn-panel.results-summary {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 18px;
   animation: resultsIn 0.32s cubic-bezier(0.2, 1.2, 0.4, 1);
 }
 @keyframes resultsIn {
@@ -2355,60 +2352,37 @@ a {
     transform: translateY(8px);
   }
 }
-.results-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-.results-head-main {
-  min-width: 0;
+.results-summary .turn-main {
   flex: 1 1 240px;
 }
-.results-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: rgba(26, 23, 19, 0.5);
-}
-.results-title {
-  font-family: var(--display);
-  font-size: clamp(24px, 3vw, 32px);
-  line-height: 0.95;
-  margin: 4px 0 5px;
-}
-.results-sub {
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: rgba(26, 23, 19, 0.58);
-  max-width: 62ch;
-}
-.results-actions {
+.results-summary .results-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
   margin-left: auto;
+  position: relative;
+  z-index: 1;
 }
-.results-actions .btn {
+.results-summary .results-actions .btn {
   flex: 0 0 auto;
 }
-.results-wait {
+.results-summary .results-wait {
   font-size: 12px;
   font-weight: 800;
-  color: rgba(26, 23, 19, 0.5);
+  color: rgba(255, 248, 232, 0.55);
 }
-.results-note {
-  margin: 0 0 10px;
-}
-.results-table-wrap {
+.results-summary .results-table-wrap {
+  flex: 1 0 100%;
+  width: 100%;
+  min-width: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 10px 12px 6px;
   overflow-x: auto;
+  position: relative;
+  z-index: 1;
 }
 .score-table {
   width: 100%;
@@ -3199,14 +3173,14 @@ body.shake .app {
   .score-table {
     font-size: 11.5px;
   }
-  .results-section {
-    padding: 12px 12px 13px;
+  .table-strip.with-results {
+    position: static;
   }
-  .results-actions {
+  .results-summary .results-actions {
     margin-left: 0;
     width: 100%;
   }
-  .results-actions .btn {
+  .results-summary .results-actions .btn {
     flex: 1;
   }
   .results-table-wrap .score-table {
