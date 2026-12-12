@@ -964,7 +964,12 @@ function playerHtml(p) {
 
     <div class="p-body">
       <div class="score-box">
-        <div class="total-score">${p.totalScore}<small>Total</small></div>
+        <div class="total-score">
+          <span>${p.totalScore}<small>Total</small></span>
+          <div class="progress-bar" title="${p.totalScore} / ${state.targetScore}" style="--progress:${((p.totalScore / state.targetScore) * 100).toFixed(1)}%">
+            <i></i>
+          </div>
+        </div>
         <span class="round-chip ${lineClass}">${roundText}</span>
       </div>
       <div class="cards-zone">
@@ -1123,7 +1128,6 @@ function turnPanelHtml() {
         <p class="turn-sub">${sub}</p>
       </div>
       <div class="results-actions">${resultsActionsHtml()}</div>
-      <div class="results-table-wrap">${isGameEnd ? gameEndTableHtml() : roundEndTableHtml()}</div>
     </div>`;
   }
 
@@ -1305,73 +1309,6 @@ function leaveBody() {
   return `
     <p style="font-size:14px;line-height:1.55;font-weight:700;margin:0 0 10px">Leave the game in progress?</p>
     <p class="muted" style="font-size:12.5px;line-height:1.55;font-weight:700;margin:0">Your seat stays on the table and the server will auto-play your turns. You won't be able to reclaim it from this browser.</p>`;
-}
-
-function roundEndTableHtml() {
-  const rows = (state.roundSummary || [])
-    .map((r) => ({ ...r, player: playerById(r.playerId) }))
-    .filter((r) => r.player)
-    .sort((a, b) => b.roundScore - a.roundScore || b.totalScore - a.totalScore);
-  const maxTotal = Math.max(...state.players.map((p) => p.totalScore), 0);
-
-  return `
-  <table class="score-table">
-    <thead><tr><th>Player</th><th>This round</th><th>Total</th></tr></thead>
-    <tbody>
-      ${rows
-        .map((r) => {
-          const st = r.flip7 ? 'flip7' : r.status;
-          const statusText = r.flip7
-            ? 'FLIP 7'
-            : r.status === 'active'
-              ? 'Scored'
-              : STATUS_LABEL[r.status] || r.status;
-          const pct = Math.max(0, Math.min(100, (r.totalScore / state.targetScore) * 100));
-          return `<tr class="${r.playerId === me?.playerId ? 'is-me' : ''} ${r.totalScore === maxTotal ? 'leader' : ''}">
-            <td>
-              <div class="t-name">
-                <span class="avatar" style="background:${avatarColor(r.playerId)}">${esc(initials(r.player.name))}</span>
-                <span>${esc(r.player.name)}</span>
-                <span class="status-mini ${esc(st)}">${esc(statusText)}</span>
-              </div>
-            </td>
-            <td><span class="t-round ${r.roundScore === 0 ? 'zero' : ''}">${r.roundScore > 0 ? '+' : ''}${r.roundScore}</span>${r.flip7 ? '<span class="bonus-tag">+15</span>' : ''}</td>
-            <td>
-              <span class="t-total">${r.totalScore}</span>
-              <div class="progress" title="${r.totalScore} / ${state.targetScore}"><i style="width:${pct}%"></i></div>
-            </td>
-          </tr>`;
-        })
-        .join('')}
-    </tbody>
-  </table>`;
-}
-
-function gameEndTableHtml() {
-  const sorted = [...state.players].sort((a, b) => b.totalScore - a.totalScore || b.roundScore - a.roundScore);
-  const winner = sorted[0];
-  return `
-  <table class="score-table">
-    <thead><tr><th>Player</th><th>Round</th><th>Total</th></tr></thead>
-    <tbody>
-      ${sorted
-        .map((p) => {
-          const pct = Math.max(0, Math.min(100, (p.totalScore / state.targetScore) * 100));
-          return `<tr class="${p.id === me?.playerId ? 'is-me' : ''} ${p.id === winner?.id ? 'leader' : ''}">
-            <td>
-              <div class="t-name">
-                <span class="avatar" style="background:${avatarColor(p.id)}">${esc(initials(p.name))}</span>
-                <span>${esc(p.name)}</span>
-                ${p.id === winner?.id ? '<span class="status-mini flip7">Winner</span>' : ''}
-              </div>
-            </td>
-            <td><span class="t-round">+${p.roundScore}</span></td>
-            <td><span class="t-total">${p.totalScore}</span><div class="progress"><i style="width:${pct}%"></i></div></td>
-          </tr>`;
-        })
-        .join('')}
-    </tbody>
-  </table>`;
 }
 
 function resultsActionsHtml() {
