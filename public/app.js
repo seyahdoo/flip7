@@ -61,14 +61,12 @@ const LOG_ICONS = {
   bust: '💥',
   freeze: '❄️',
   flip7: '🌟',
-  round: '🏁',
   turn: '▶️',
   stay: '✋',
   secondChance: '♥',
   flipThree: '🔄',
   gameEnd: '🏆',
   tieBreak: '⚖️',
-  info: '•',
 };
 
 // ---------------------------------------------------------------------------
@@ -1188,15 +1186,6 @@ function tableFooterHtml() {
           `<button class="reaction-btn" data-action="reaction" data-emoji="${esc(emoji)}" aria-label="React ${esc(emoji)}" title="React ${esc(emoji)}">${emoji}</button>`,
       ).join('')}
     </div>
-    <button class="log-ticker" data-action="open-log" title="Open table log">
-      ${icon('log', 'icon icon-sm')}
-      <span class="ticker-text">${
-        latest
-          ? `<b>${LOG_ICONS[latest.kind] || '•'}</b> ${esc(latest.text)}`
-          : 'The table is quiet… for now.'
-      }</span>
-      <span class="ticker-more">Log</span>
-    </button>
   </footer>`;
 }
 
@@ -1256,10 +1245,6 @@ function modalHtml() {
     body = rulesBody();
     foot = `<button class="btn btn-primary" data-action="close-modal" data-autofocus>Got it</button>`;
     narrow = false;
-  } else if (ui.modal === 'log') {
-    title = 'Table log';
-    body = logBody();
-    foot = `<button class="btn btn-primary" data-action="close-modal">Close</button>`;
   } else if (ui.modal === 'leave') {
     title = 'Leave the table?';
     body = leaveBody();
@@ -1322,16 +1307,6 @@ function rulesBody() {
   <div class="scoring-note"><b>Quick scoring:</b> number sum → ×2 (if you have it) → plus modifiers → +15 for Flip 7. Second Chance and action cards never score.</div>`;
 }
 
-function logBody() {
-  const entries = state?.log || [];
-  if (!entries.length) return '<p class="muted">No events yet.</p>';
-  return `<div class="log-list">${entries
-    .map(
-      (entry) =>
-        `<div class="log-item kind-${esc(entry.kind)}"><span class="log-kind">${LOG_ICONS[entry.kind] || '•'}</span><span>${esc(entry.text)}</span></div>`,
-    )
-    .join('')}</div>`;
-}
 
 function leaveBody() {
   const inGame = state && state.phase !== 'lobby';
