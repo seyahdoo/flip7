@@ -203,7 +203,8 @@ function canHit() {
     state.phase === 'playing' &&
     !state.pending &&
     state.turnId === me?.playerId &&
-    !ui.busy
+    !ui.busy &&
+    !fxActive()
   );
 }
 
@@ -1017,6 +1018,20 @@ function turnPanelHtml() {
       <div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> Drawing…</span></div>
     </div>`;
   }
+  if (fxActive()) {
+    // Keep the next turn (or a special-card prompt) off screen until every
+    // queued draw has landed. This is what makes Flip Three read as three
+    // separate draws instead of one instant update.
+    return `
+    <div class="turn-panel">
+      <div class="turn-main">
+        <div class="turn-kicker"><span class="dot-live"></span> Flipping</div>
+        <h2 class="turn-title">Drawing…</h2>
+        <p class="turn-sub">Cards are landing — play resumes when the table settles.</p>
+      </div>
+      <div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> Drawing…</span></div>
+    </div>`;
+  }
   const pending = state.pending;
   if (pending) {
     const actor = playerById(pending.actorId);
@@ -1452,8 +1467,9 @@ function resultsHeld() {
 function revealAllHiddenFxCards() {
   if (!hiddenFxCardIds.size) return;
   for (const id of hiddenFxCardIds) {
-    const el = document.querySelector(`[data-card-id="${CSS.escape(id)}"]`);
-    if (el) el.style.visibility = '';
+    for (const el of document.querySelectorAll(`[data-card-id="${CSS.escape(id)}"]`)) {
+      el.style.visibility = '';
+    }
   }
   hiddenFxCardIds.clear();
 }
@@ -1463,13 +1479,10 @@ function onFxIdle() {
   if (hiddenFxCardIds.size) {
     revealAllHiddenFxCards();
   }
-  const needsRender =
-    bustHold.size > 0 ||
-    !!state?.pending ||
-    state?.phase === 'roundEnd' ||
-    state?.phase === 'gameEnd';
   bustHold.clear();
-  if (needsRender && ui.screen === 'game') render();
+  // The held "Drawing…" panel (and any pending prompt) must be replaced with
+  // the settled table now that the queue is empty.
+  if (ui.screen === 'game' && state) render();
 }
 
 function fxCardTarget(ev) {
@@ -1505,7 +1518,12 @@ function enqueueEventFx(events) {
     const dropped = fxQueue.splice(0, fxQueue.length - 24);
     for (const ev of dropped) {
       const id = fxCardId(ev);
-      if (id) hiddenFxCardIds.delete(id);
+      if (id) {
+        hiddenFxCardIds.delete(id);
+        for (const el of document.querySelectorAll(`[data-card-id="${CSS.escape(id)}"]`)) {
+          el.style.visibility = '';
+        }
+      }
     }
   }
   // Cards are already rendered at their destinations. Hide any that will be
@@ -1544,8 +1562,9 @@ function drainEventFx() {
   setTimeout(() => {
     if (pendingId) {
       hiddenFxCardIds.delete(pendingId);
-      const current = document.querySelector(`[data-card-id="${CSS.escape(pendingId)}"]`);
-      if (current) current.style.visibility = '';
+      for (const el of document.querySelectorAll(`[data-card-id="${CSS.escape(pendingId)}"]`)) {
+        el.style.visibility = '';
+      }
     }
     fxDraining = false;
     drainEventFx();
@@ -1602,8 +1621,9 @@ function flyCard(card, target, delay = 0, faceDown = false) {
     const id = hideTarget?.dataset?.cardId || card?.id || null;
     if (id) {
       hiddenFxCardIds.delete(id);
-      const current = document.querySelector(`[data-card-id="${CSS.escape(id)}"]`);
-      if (current) current.style.visibility = '';
+      for (const el of document.querySelectorAll(`[data-card-id="${CSS.escape(id)}"]`)) {
+        el.style.visibility = '';
+      }
     }
     if (hideTarget) hideTarget.style.visibility = '';
   };
