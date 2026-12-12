@@ -1650,7 +1650,7 @@ a {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 4px;
-  min-height: 0;
+  min-height: 58px; /* Card height clamp minimum (42px) + gap */
 }
 .mods-row .card.mod-mini {
   width: clamp(30px, 5.2vw, 39px);
@@ -1688,7 +1688,7 @@ a {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  min-height: 0;
+  min-height: 58px; /* Card height clamp minimum (42px) + gap */
 }
 .num-row .card {
   width: clamp(30px, 5.2vw, 39px);
@@ -3005,6 +3005,9 @@ body.shake .app {
   }
   .player {
     min-height: 170px;
+  }
+  .num-row, .mods-row {
+    min-height: 58px; /* Card height clamp minimum + gap */
   }
   .num-row .card {
     width: clamp(33px, 8.2vw, 40px);
