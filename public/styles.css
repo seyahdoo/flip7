@@ -1472,21 +1472,9 @@ a {
   color: var(--yellow);
   font-size: 21px;
 }
-.card.mod .corner {
-  color: rgba(255, 248, 232, 0.7);
-}
-.card.mod .mod-sub {
-  position: absolute;
-  bottom: 7px;
-  font-family: var(--body);
-  font-size: 5.5px;
-  font-weight: 900;
-  letter-spacing: 0.14em;
-  color: rgba(255, 248, 232, 0.55);
-}
 .card.action {
-  text-align: center;
-  gap: 1px;
+  /* Let the icon's percentage width resolve against the card itself. */
+  grid-template-columns: 100%;
 }
 .card.action.freeze {
   background: linear-gradient(160deg, #e8fbff, var(--ice));
@@ -1498,49 +1486,15 @@ a {
 }
 .card.action.sc {
   background: linear-gradient(160deg, #ffd8d8, #ff8a8a);
-  color: #7a1212;
-}
-.card.action.sc .act-icon {
-  color: #e53935;
+  color: #d22626;
 }
 .card.action .act-icon {
-  font-size: 20px;
-  line-height: 1;
-}
-.card.action .act-name {
-  font-family: var(--body);
-  font-size: 6.5px;
-  font-weight: 900;
-  letter-spacing: 0.03em;
-  line-height: 1.05;
-  max-width: 90%;
-}
-.card.action .act-sub {
-  font-family: var(--body);
-  font-size: 4.5px;
-  font-weight: 900;
-  letter-spacing: 0.16em;
-  opacity: 0.5;
+  display: block;
+  width: 82%;
+  height: auto;
 }
 .card.card-xl.mod .big {
   font-size: 56px;
-}
-.card.card-xl.mod .corner {
-  font-size: 15px;
-}
-.card.card-xl.mod .mod-sub {
-  font-size: 9px;
-  bottom: 13px;
-  letter-spacing: 0.2em;
-}
-.card.card-xl.action .act-icon {
-  font-size: 50px;
-}
-.card.card-xl.action .act-name {
-  font-size: 12px;
-}
-.card.card-xl.action .act-sub {
-  font-size: 7px;
 }
 .card.pop {
   animation: cardPop 0.34s cubic-bezier(0.2, 1.6, 0.5, 1);
@@ -1917,31 +1871,8 @@ a {
   border-radius: 6px;
 }
 .mods-row .card.mod-mini .big {
-  font-size: clamp(13px, 2.1vw, 17px);
+  font-size: clamp(14px, 2.4vw, 19px);
   letter-spacing: -0.02em;
-}
-.mods-row .card.mod-mini .corner {
-  font-size: 7px;
-}
-.mods-row .card.mod-mini .corner.tl {
-  top: 2px;
-  left: 3px;
-}
-.mods-row .card.mod-mini .mod-sub {
-  bottom: 3px;
-  font-size: 4px;
-  letter-spacing: 0.1em;
-}
-.mods-row .card.mod-mini.action .act-icon {
-  font-size: 17px;
-}
-.mods-row .card.mod-mini.action .act-name {
-  font-size: 5px;
-  letter-spacing: 0;
-}
-.mods-row .card.mod-mini.action .act-sub {
-  font-size: 3.5px;
-  letter-spacing: 0.08em;
 }
 .num-row {
   display: flex;
@@ -2663,6 +2594,22 @@ a {
   color: var(--ink);
   font-size: 11.5px;
   margin-bottom: 2px;
+}
+.legend-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 5px;
+}
+.legend-cards span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend-cards .card {
+  width: 30px;
+  height: 42px;
+  border-radius: 6px;
 }
 .scoring-note {
   margin-top: 14px;

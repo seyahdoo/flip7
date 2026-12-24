@@ -26,7 +26,6 @@ const NUM_COLORS = {
 const ACTION_META = {
   freeze: {
     label: 'Freeze',
-    icon: '❄️',
     cls: 'freeze',
     verb: 'freeze',
     pick: 'Tap a highlighted player to freeze them.',
@@ -35,7 +34,6 @@ const ACTION_META = {
   },
   flipThree: {
     label: 'Flip Three',
-    icon: '🔄',
     cls: 'flip3',
     verb: 'give Flip Three to',
     pick: 'Tap a highlighted player to give them Flip Three.',
@@ -44,7 +42,6 @@ const ACTION_META = {
   },
   secondChance: {
     label: 'Second Chance',
-    icon: '♥',
     cls: 'sc',
     verb: 'give it to',
     pick: 'Tap a highlighted player to hand over the extra Second Chance.',
@@ -96,6 +93,30 @@ const ICONS = {
   cards: '<rect x="3" y="5" width="11" height="15" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v12"/><path d="M7 10h3M8.5 8.5v3M15 9h1M15 16h1"/>',
   display: '<rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/>',
 };
+
+// Full-face symbols for the action cards. They have to read at 30px wide, so
+// they use heavy shapes and no lettering.
+const CARD_ICONS = {
+  freeze:
+    '<g fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">' +
+    [0, 60, 120, 180, 240, 300]
+      .map((r) => `<path transform="rotate(${r} 24 24)" d="M24 24V4M17.5 7.5 24 13.5l6.5-6"/>`)
+      .join('') +
+    '</g>',
+  flipThree:
+    '<g fill="#fffdf5" stroke="currentColor" stroke-width="3" stroke-linejoin="round">' +
+    [-22, 0, 22]
+      .map((r) => `<rect transform="rotate(${r} 24 44)" x="14.5" y="9" width="19" height="28" rx="3.5"/>`)
+      .join('') +
+    '</g>',
+  secondChance:
+    '<path fill="currentColor" d="M24 43C10 33.5 4 26 4 17.5 4 11 9 6 15 6c3.8 0 7 1.9 9 5 2-3.1 5.2-5 9-5 6 0 11 5 11 11.5C44 26 38 33.5 24 43Z"/>' +
+    '<path fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" d="M24 17v13M17.5 23.5h13"/>',
+};
+
+function cardIcon(value) {
+  return `<svg class="act-icon" viewBox="0 0 48 48" aria-hidden="true">${CARD_ICONS[value] || CARD_ICONS.freeze}</svg>`;
+}
 
 function icon(name, cls = 'icon') {
   const path = ICONS[name] || '';
@@ -1085,7 +1106,7 @@ function turnPanelHtml() {
     <div class="turn-panel pending">
       <div class="pending-card">${cardHtml(pending.card)}</div>
       <div class="turn-main">
-        <div class="pending-badge">${meta.icon} Action card</div>
+        <div class="pending-badge">${esc(meta.label)}</div>
         <h2 class="turn-title">${esc(title)}</h2>
         <p class="turn-sub">${esc(sub)}</p>
         ${mine ? '<span class="target-hint">↓ Tap a player below</span>' : ''}
@@ -1206,14 +1227,12 @@ function cardHtml(card, extra = '', forceVisible = false) {
   if (card.kind === 'modifier') {
     const label = card.value === 'x2' ? '×2' : `+${esc(card.value)}`;
     return `<div class="card mod ${extra}"${idAttr}${hideAttr} aria-label="Modifier ${label}">
-      <span class="corner tl">${label}</span><span class="big">${label}</span><span class="mod-sub">${card.value === 'x2' ? 'DOUBLE' : 'BONUS'}</span>
+      <span class="big">${label}</span>
     </div>`;
   }
   const meta = ACTION_META[card.value] || ACTION_META.freeze;
-  return `<div class="card action ${meta.cls} ${extra}"${idAttr}${hideAttr} aria-label="${esc(meta.label)}">
-    <span class="act-icon" aria-hidden="true">${meta.icon}</span>
-    <span class="act-name">${card.value === 'flipThree' ? 'FLIP 3' : card.value === 'secondChance' ? '2ND CHANCE' : 'FREEZE'}</span>
-    <span class="act-sub">ACTION</span>
+  return `<div class="card action ${meta.cls} ${extra}"${idAttr}${hideAttr} role="img" aria-label="${esc(meta.label)}" title="${esc(meta.label)}">
+    ${cardIcon(card.value)}
   </div>`;
 }
 
@@ -1299,7 +1318,11 @@ function rulesBody() {
   <div class="card-legend">
     <div class="legend-item"><b>94 cards</b>79 numbers (0–12, more copies of high values), 6 score modifiers, 9 action cards.</div>
     <div class="legend-item"><b>Number cards</b>0 ×1 · 1 ×1 · 2 ×2 · 3 ×3 … 12 ×12. The 0 counts as a number for Flip 7.</div>
-    <div class="legend-item"><b>Action cards</b>Freeze ×3 · Flip Three ×3 · Second Chance ×3.</div>
+    <div class="legend-item"><b>Action cards</b>
+      <div class="legend-cards">${['freeze', 'flipThree', 'secondChance']
+        .map((value) => `<span>${cardHtml({ kind: 'action', value }, 'mod-mini')}${ACTION_META[value].label} ×3</span>`)
+        .join('')}</div>
+    </div>
   </div>
   <div class="scoring-note"><b>Quick scoring:</b> number sum → ×2 (if you have it) → plus modifiers → +15 for Flip 7. Second Chance and action cards never score.</div>`;
 }
