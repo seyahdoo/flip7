@@ -289,10 +289,6 @@ function playerName(id) {
   return playerById(id)?.name || 'Player';
 }
 
-function makeCard(kind, value) {
-  return { kind, value };
-}
-
 // ---------------------------------------------------------------------------
 // Toasts / copy / ack
 // ---------------------------------------------------------------------------
@@ -421,6 +417,7 @@ function setupSocket() {
     clearSession({ keepRemembered: true });
     me = null;
     state = null;
+    resetFx();
     lastEventSeen = 0;
     ui.screen = 'home';
     ui.modal = null;
@@ -466,6 +463,7 @@ async function attemptRejoin() {
     clearSession({ keepRemembered: !!(res.inUse || res.offline) });
     me = null;
     state = null;
+    resetFx();
     lastEventSeen = 0;
     ui.screen = 'home';
     ui.tab = roomParam ? 'join' : 'create';
@@ -475,72 +473,76 @@ async function attemptRejoin() {
   }
 }
 
+// States are shown one at a time: each waits until the animations of the one
+// before it have played, so every card is on screen where it was drawn before
+// anything else happens to it.
+let stateQueue = [];
+const MAX_QUEUED_STATES = 12;
+
 function handleState(next) {
   if (!next) return;
-  const prev = state;
-  const prevPhase = prev?.phase;
   if (next.autoActionIn != null) next.autoActionAt = Date.now() + next.autoActionIn;
+  const leavingTable = next.phase === 'lobby' || (state && state.gameId !== next.gameId);
+  if (leavingTable || document.hidden || stateQueue.length >= MAX_QUEUED_STATES) {
+    // Nothing to watch, or too far behind to be worth replaying.
+    const animate = leavingTable && !document.hidden;
+    resetFx();
+    applyState(next, animate);
+  } else if (fxActive()) {
+    stateQueue.push(next);
+  } else {
+    applyState(next, true);
+  }
+}
+
+// Jump to the newest state without playing what led to it.
+function skipToLatest() {
+  const latest = stateQueue.at(-1);
+  resetFx();
+  if (latest) applyState(latest, false);
+  else settleTable();
+}
+
+function applyState(next, animate) {
+  const prev = state;
   // Each game numbers its events from 1.
   const newGame = prev?.gameId !== next.gameId;
   if (newGame) lastEventSeen = 0;
   const newDeal = !!prev && (newGame || prev.round !== next.round);
-  // Capture the current table before replacing it so a new deal can sweep the
-  // previous round's cards into the discard pile.
-  const clearingRound = !!(
-    prev &&
-    prev.phase !== 'lobby' &&
-    next.phase !== 'lobby' &&
-    newDeal
-  );
-  const discardCards = clearingRound ? captureDiscardCards() : [];
+
+  view = null;
+  const batch = next.events?.length ? next.events : next.lastEvent ? [next.lastEvent] : [];
+  const fresh = batch.filter((e) => e && e.seq > lastEventSeen && e.type !== 'turn');
+  lastEventSeen = batch.reduce((m, e) => Math.max(m, e?.seq || 0), lastEventSeen);
+
+  // Joining mid-game: what already happened is on the table, don't replay it.
+  if (prev && animate && next.phase !== 'lobby' && fresh.length) {
+    // A new deal starts by sweeping the previous round into the discard pile.
+    const swept = newDeal && prev.phase !== 'lobby' ? captureDiscardCards() : [];
+    if (swept.length) fresh.unshift({ type: 'clearTable', cards: swept });
+    view = startView(prev, next, newDeal);
+    fxQueue.push(...fresh);
+  }
+
   state = next;
+  ui.screen = next.phase === 'lobby' ? 'lobby' : 'game';
+  // Playing an event renders the table first, so there is no need to here.
+  if (fxQueue.length || stateQueue.length) drainEventFx();
+  else settleTable();
+}
 
-  if (next.phase === 'lobby') {
-    ui.screen = 'lobby';
-  } else {
-    ui.screen = 'game';
-  }
-
-  // A new deal (or a return to the lobby) invalidates any draw animations that
-  // are still queued from the previous round — replaying them would show cards
-  // that no longer exist on the table.
-  if (newDeal) {
-    clearEventFx();
-  }
-
-  if (discardCards.length && !prefersReducedMotion()) {
-    tableClearFx = true;
-    // Hold the freshly dealt cards back until the old table has been swept away.
-    // Only hide cards that have associated draw/animation events coming in this batch.
-    enqueueEventFx([{ type: 'clearTable', cards: discardCards }]);
-  }
-
-  const batch =
-    Array.isArray(next.events) && next.events.length
-      ? next.events
-      : next.lastEvent
-        ? [next.lastEvent]
-        : [];
-  const maxSeq = batch.reduce((m, e) => Math.max(m, e?.seq || 0), 0);
-  if (maxSeq > lastEventSeen) {
-    const fresh = batch.filter((e) => e && e.seq > lastEventSeen && e.type !== 'turn');
-    // Joining mid-game: what already happened is on the table, don't replay it.
-    const isFirstState = !prev;
-    lastEventSeen = maxSeq;
-    if (!isFirstState && fresh.length) enqueueEventFx(fresh);
-  } else if (maxSeq && maxSeq < lastEventSeen) {
-    lastEventSeen = maxSeq;
-  }
-
-  if (next.phase === 'gameEnd' && prevPhase !== 'gameEnd') {
-    const key = `${next.code}:${next.round}:${(next.winners || []).join(',')}`;
+// The table has caught up with the current state.
+function settleTable() {
+  view = null;
+  flyingCardIds.clear();
+  if (state?.phase === 'gameEnd') {
+    const key = `${state.code}:${state.gameId}:${state.round}`;
     if (key !== lastWinnersKey) {
       lastWinnersKey = key;
       celebrate(90);
       playSound('fanfare');
     }
   }
-
   render();
 }
 
@@ -613,13 +615,6 @@ function captureInputs() {
   if (codeEl) ui.codeValue = codeEl.value.toUpperCase();
 }
 
-function applyFxHides() {
-  if (!hiddenFxCardIds.size) return;
-  for (const el of document.querySelectorAll('[data-card-id]')) {
-    if (hiddenFxCardIds.has(el.dataset.cardId)) el.style.visibility = 'hidden';
-  }
-}
-
 function render() {
   captureInputs();
   const previousScreen = ui.lastScreen;
@@ -637,7 +632,6 @@ function render() {
     ui.modalKey = modalKey;
     modalRoot.innerHTML = modalHtml();
   }
-  applyFxHides();
 
   document.body.classList.toggle('modal-open', !!ui.modal);
   const modalOpened = !!ui.modal && ui.modal !== ui.lastModal;
@@ -903,7 +897,7 @@ function gameHtml() {
     </section>
 
     <section class="players-grid">
-      ${state.players.map(playerHtml).join('')}
+      ${tablePlayers().map(playerHtml).join('')}
     </section>
 
     ${tableFooterHtml()}
@@ -933,18 +927,15 @@ function pileHtml(kind) {
 }
 
 function playerHtml(p) {
-  // Hold back the bust until its animation has played.
-  if (p.status === 'busted' && bustHold.has(p.id)) p = { ...p, status: 'active' };
-  const pending = pendingHeld() ? null : state.pending;
+  const pending = fxActive() ? null : state.pending;
   const eligible = !!pending && pending.eligible.includes(p.id);
   const canChoose = !!pending && pending.actorId === me?.playerId;
   const targetable = eligible && canChoose;
   const isMe = p.id === me?.playerId;
-  const isTurn = state.phase === 'playing' && state.turnId === p.id;
+  const isTurn = view ? view.turnId === p.id : state.phase === 'playing' && state.turnId === p.id;
   const st = statusFor(p);
   const nums = p.cards.filter((c) => c.kind === 'number');
   const others = p.cards.filter((c) => c.kind !== 'number');
-  const resultsPhase = state.phase === 'roundEnd' || state.phase === 'gameEnd';
   const roundScore = p.roundScore || 0;
   const lineClass = p.status === 'busted' ? 'zero' : p.flip7 ? 'flip' : roundScore > 0 ? 'plus' : '';
   const roundText =
@@ -1039,14 +1030,14 @@ function playerHtml(p) {
 
 function statusFor(p) {
   if (p.flip7) return { cls: 'flip7', label: 'Flip 7!' };
-  if ((state.phase === 'roundEnd' || state.phase === 'gameEnd') && p.status === 'active') {
+  if (!view && (state.phase === 'roundEnd' || state.phase === 'gameEnd') && p.status === 'active') {
     return { cls: 'stayed', label: 'Scored' };
   }
   return { cls: p.status, label: STATUS_LABEL[p.status] || p.status };
 }
 
 function turnPanelHtml() {
-  if (tableClearFx && fxActive()) {
+  if (view?.clearing) {
     return `
     <div class="turn-panel">
       <div class="turn-main">
@@ -1055,27 +1046,6 @@ function turnPanelHtml() {
         <p class="turn-sub">Last round's cards are heading to the discard pile.</p>
       </div>
       <div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> Shuffling…</span></div>
-    </div>`;
-  }
-  if (pendingHeld()) {
-    const held = state.pending;
-    return `
-    <div class="turn-panel pending">
-      <div class="pending-card">${cardHtml(held.card)}</div>
-      <div class="turn-main">
-        <div class="turn-kicker"><span class="dot-live"></span> Flipping</div>
-        <h2 class="turn-title">Drawing…</h2>
-      </div>
-    </div>`;
-  }
-  if (resultsHeld()) {
-    return `
-    <div class="turn-panel">
-      <div class="turn-main">
-        <div class="turn-kicker"><span class="dot-live"></span> Flipping</div>
-        <h2 class="turn-title">Drawing…</h2>
-      </div>
-      <div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> Drawing…</span></div>
     </div>`;
   }
   if (fxActive()) {
@@ -1223,7 +1193,7 @@ function tableFooterHtml() {
 function cardHtml(card, extra = '', forceVisible = false) {
   if (!card) return '';
   const idAttr = card.id ? ` data-card-id="${esc(card.id)}"` : '';
-  const hidden = !forceVisible && !!card.id && hiddenFxCardIds.has(card.id);
+  const hidden = !forceVisible && !!card.id && flyingCardIds.has(card.id);
   const hideAttr = hidden ? ' style="visibility:hidden"' : '';
   const hideNumAttr = hidden ? ';visibility:hidden' : '';
   if (card.kind === 'number') {
@@ -1369,17 +1339,82 @@ function resultsActionsHtml() {
 
 let fxQueue = [];
 let fxDraining = false;
-// Players whose bust has been received but whose bust animation hasn't played
-// yet. Their BUST styling is held back until the draw animation finishes.
-const bustHold = new Set();
-// Card IDs that are waiting for a draw/fly animation. Kept in a set so
-// renders (which rebuild the DOM) can keep them hidden until revealed.
-const hiddenFxCardIds = new Set();
-// True while the previous round's cards are flying to the discard pile.
-let tableClearFx = false;
+let fxTimer = null;
+// Cards on the table whose flying copy hasn't landed yet. The real card keeps
+// its place but stays hidden, so only one copy is ever visible.
+const flyingCardIds = new Set();
+// The table as shown while events play: it starts from the previous state and
+// each event changes it, so nothing appears before its own animation. Null when
+// the table simply shows `state`.
+let view = null;
 
 function fxActive() {
-  return fxDraining || fxQueue.length > 0;
+  return fxDraining || fxQueue.length > 0 || stateQueue.length > 0;
+}
+
+function tablePlayers() {
+  return view ? view.players : state.players;
+}
+
+function startView(prev, next, newDeal) {
+  return {
+    turnId: newDeal ? null : prev.turnId,
+    clearing: false,
+    players: next.players.map((p) => {
+      const before = prev.players.find((x) => x.id === p.id);
+      const old = newDeal ? null : before;
+      return {
+        ...p,
+        cards: old ? [...old.cards] : [],
+        status: old ? old.status : 'active',
+        flip7: !!old?.flip7,
+        roundScore: old ? old.roundScore : 0,
+        // Totals only change when the round is counted, after the last card.
+        totalScore: (prev.gameId === next.gameId && before?.totalScore) || 0,
+      };
+    }),
+  };
+}
+
+function lineScore(p) {
+  if (p.status === 'busted') return 0;
+  // Unique values: a duplicate is on the table for a moment before it busts or
+  // is cancelled.
+  const numbers = new Set();
+  let plus = 0;
+  let times = 1;
+  for (const c of p.cards) {
+    if (c.kind === 'number') numbers.add(c.value);
+    else if (c.value === 'x2') times = 2;
+    else if (c.kind === 'modifier') plus += c.value;
+  }
+  const sum = [...numbers].reduce((a, b) => a + b, 0);
+  return sum * times + plus + (p.flip7 ? 15 : 0);
+}
+
+function takeFromView(cardId) {
+  for (const p of view.players) p.cards = p.cards.filter((c) => c.id !== cardId);
+}
+
+// Apply one event to the shown table.
+function applyEventToView(ev) {
+  if (!view) return;
+  view.clearing = ev.type === 'clearTable';
+  const p = view.players.find((x) => x.id === ev.playerId);
+  if (!p) return;
+  if (ev.card && ['draw', 'freeze', 'flipThree', 'secondChanceGive'].includes(ev.type)) {
+    takeFromView(ev.card.id);
+    p.cards = [...p.cards, ev.card];
+  }
+  if (ev.type === 'secondChance' && ev.used) {
+    takeFromView(ev.card.id);
+    takeFromView(ev.used.id);
+  }
+  if (ev.type === 'bust') p.status = 'busted';
+  if (ev.type === 'freeze') p.status = 'frozen';
+  if (ev.type === 'stay') p.status = 'stayed';
+  if (ev.type === 'flip7') p.flip7 = true;
+  p.roundScore = lineScore(p);
 }
 
 // Snapshot the visible table cards and their screen positions before a new
@@ -1400,97 +1435,14 @@ function captureDiscardCards() {
   return cards;
 }
 
-// While animations are still playing, the consequences of the draw (a target
-// prompt, the round results) stay hidden so the table reads in order.
-function pendingHeld() {
-  return !!state?.pending && fxActive();
-}
-
-function resultsHeld() {
-  return !!state && (state.phase === 'roundEnd' || state.phase === 'gameEnd') && fxActive();
-}
-
-function revealAllHiddenFxCards() {
-  if (!hiddenFxCardIds.size) return;
-  for (const id of hiddenFxCardIds) {
-    for (const el of document.querySelectorAll(`[data-card-id="${CSS.escape(id)}"]`)) {
-      el.style.visibility = '';
-    }
-  }
-  hiddenFxCardIds.clear();
-}
-
-function onFxIdle() {
-  // Safety net: no animations pending, so no card should remain hidden.
-  if (hiddenFxCardIds.size) {
-    revealAllHiddenFxCards();
-  }
-  bustHold.clear();
-  tableClearFx = false;
-  // The held "Drawing…" panel (and any pending prompt) must be replaced with
-  // the settled table now that the queue is empty.
-  if (ui.screen === 'game' && state) render();
-}
-
-function fxCardTarget(ev) {
-  if (!ev || !ev.card) return null;
-  if (ev.type === 'draw' || ev.type === 'freeze') return drawTargetNode(ev.playerId, ev.card);
-  if (ev.type === 'secondChanceGive') {
-    return drawTargetNode(ev.playerId, ev.card || makeCard('action', 'secondChance'));
-  }
-  return null;
-}
-
-function fxCardId(ev) {
-  if (!ev) return null;
-  if (ev.type === 'draw' || ev.type === 'freeze') return ev.card?.id || null;
-  if (ev.type === 'secondChanceGive') return (ev.card || null)?.id || null;
-  return null;
-}
-
-function hidePendingFxCards(events) {
-  if (prefersReducedMotion()) return;
-  // This runs before the state has rendered, so only remember card IDs here.
-  // Looking up a destination now would find the player's previous card and hide it.
-  for (const ev of events) {
-    const id = fxCardId(ev);
-    if (id) hiddenFxCardIds.add(id);
-  }
-}
-
-function enqueueEventFx(events) {
-  fxQueue.push(...events);
-  for (const ev of events) if (ev.type === 'bust' && ev.playerId) bustHold.add(ev.playerId);
-  // Cards are already rendered at their destinations. Hide any that will be
-  // animated so they don't flash in place before (or while) earlier animations
-  // play. Do this before trimming, which reveals the cards it drops.
-  hidePendingFxCards(events);
-  if (fxQueue.length > 24) {
-    const dropped = fxQueue.splice(0, fxQueue.length - 24);
-    for (const ev of dropped) {
-      if (ev.type === 'bust') bustHold.delete(ev.playerId);
-      if (ev.type === 'clearTable') tableClearFx = false;
-      const id = fxCardId(ev);
-      if (id) {
-        hiddenFxCardIds.delete(id);
-        for (const el of document.querySelectorAll(`[data-card-id="${CSS.escape(id)}"]`)) {
-          el.style.visibility = '';
-        }
-      }
-    }
-  }
-  // Start after the next paint so the freshly rendered cards are laid out and
-  // the flight can aim at their real positions.
-  requestAnimationFrame(() => drainEventFx());
-}
-
-function clearEventFx() {
+function resetFx() {
+  clearTimeout(fxTimer);
+  fxTimer = null;
+  fxDraining = false;
   fxQueue = [];
-  bustHold.clear();
-  hiddenFxCardIds.clear();
-  tableClearFx = false;
-  // Drop any in-flight clones from the previous round so they can't drift over
-  // the new deal.
+  stateQueue = [];
+  view = null;
+  flyingCardIds.clear();
   document.querySelectorAll('#fx-layer .fly-card').forEach((el) => el.remove());
 }
 
@@ -1498,28 +1450,19 @@ function drainEventFx() {
   if (fxDraining) return;
   const ev = fxQueue.shift();
   if (!ev) {
-    onFxIdle();
+    const next = stateQueue.shift();
+    if (next) applyState(next, true);
+    else if (view) settleTable();
     return;
   }
   fxDraining = true;
-  // Safety net: keep the target hidden until this event's animation reveals it.
-  const pendingId = fxCardId(ev);
-  if (pendingId) hiddenFxCardIds.add(pendingId);
-  const pendingTarget = fxCardTarget(ev);
-  if (pendingTarget?.classList?.contains('card')) pendingTarget.style.visibility = 'hidden';
   let hold = 0;
   try {
     hold = showEventFx(ev);
   } catch (err) {
     console.error(err);
   }
-  setTimeout(() => {
-    if (pendingId) {
-      hiddenFxCardIds.delete(pendingId);
-      for (const el of document.querySelectorAll(`[data-card-id="${CSS.escape(pendingId)}"]`)) {
-        el.style.visibility = '';
-      }
-    }
+  fxTimer = setTimeout(() => {
     fxDraining = false;
     drainEventFx();
   }, hold);
@@ -1535,67 +1478,38 @@ function playerNode(playerId) {
     : null;
 }
 
-function cardNodeById(root, cardId) {
-  if (!root || !cardId) return null;
-  return (
-    [...root.querySelectorAll('[data-card-id]')].find(
-      (el) => el.dataset.cardId === cardId,
-    ) || null
-  );
+function tableCardNode(cardId) {
+  return cardId
+    ? document.querySelector(`.players-grid [data-card-id="${CSS.escape(cardId)}"]`)
+    : null;
 }
 
-function drawTargetNode(playerId, card) {
-  const node = playerNode(playerId);
-  const id = card?.id;
-  if (id) {
-    const own = cardNodeById(node, id);
-    if (own) return own;
-    const pending = cardNodeById(document.querySelector('.pending-card'), id);
-    if (pending) return pending;
-    const anywhere = cardNodeById(document.querySelector('.players-grid'), id);
-    if (anywhere) return anywhere;
-    // The card is not on the table (for example, a duplicate discarded by
-    // Second Chance). Aim at the player's zone instead of guessing a card and
-    // hiding one that is already on the table.
-    return node?.querySelector('.cards-zone') || null;
-  }
-  if (!node) return null;
-  if (card?.kind === 'number') {
-    return node.querySelector('.num-row .card:last-child') || node.querySelector('.cards-zone');
-  }
-  if (card?.kind === 'modifier') {
-    return node.querySelector('.mods-row .card:last-child') || node.querySelector('.cards-zone');
-  }
-  return node.querySelector('.cards-zone');
+// Where drawn cards come from. The deck stays on screen in every normal layout;
+// if it is scrolled away regardless, start at the nearest screen edge so the
+// card is still seen coming in.
+function deckRect() {
+  const el = document.querySelector('.deck-stack .card:last-child');
+  const r = el?.getBoundingClientRect();
+  if (!r?.width) return null;
+  const top = Math.min(Math.max(r.top, 0), Math.max(0, window.innerHeight - r.height));
+  return { left: r.left, top, width: r.width, height: r.height };
 }
 
-function flyCard(card, target, delay = 0, faceDown = false) {
-  const hideTarget = target?.classList?.contains('card') ? target : null;
-  const reveal = () => {
-    const id = hideTarget?.dataset?.cardId || card?.id || null;
-    if (id) {
-      hiddenFxCardIds.delete(id);
-      for (const el of document.querySelectorAll(`[data-card-id="${CSS.escape(id)}"]`)) {
-        el.style.visibility = '';
-      }
-    }
-    if (hideTarget) hideTarget.style.visibility = '';
+// Fly a card to its place in a player's line. It must be on the table already;
+// it is hidden there until the flying copy lands.
+function flyCard(card, from) {
+  const target = tableCardNode(card.id);
+  const to = target?.getBoundingClientRect();
+  const land = () => {
+    flyingCardIds.delete(card.id);
+    // The table may have been redrawn since takeoff, so look the card up again.
+    const node = tableCardNode(card.id);
+    if (!node) return;
+    node.style.visibility = '';
+    landPulse(node);
   };
-
-  if (!target || prefersReducedMotion()) {
-    reveal();
-    return;
-  }
-  const src =
-    document.querySelector('.deck-stack .card:last-child') || document.querySelector('.deck-stack');
-  if (!src) {
-    reveal();
-    return;
-  }
-  const from = src.getBoundingClientRect();
-  const to = target.getBoundingClientRect();
-  if (!from.width || !to.width) {
-    reveal();
+  if (!from?.width || !to?.width || prefersReducedMotion()) {
+    land();
     return;
   }
   const wrap = document.createElement('div');
@@ -1604,17 +1518,11 @@ function flyCard(card, target, delay = 0, faceDown = false) {
   wrap.style.top = `${from.top}px`;
   wrap.style.width = `${from.width}px`;
   wrap.style.height = `${from.height}px`;
-  // The flying copy must stay visible even while the destination card is hidden
-  // waiting for this animation to land.
-  wrap.innerHTML = faceDown ? cardBackHtml() : cardHtml(card, '', true);
+  wrap.innerHTML = cardHtml(card, '', true);
   fxLayer.appendChild(wrap);
-  // The real card is already rendered at its destination. Keep it hidden while
-  // the flying copy travels so only one card is ever visible, then reveal it.
-  if (hideTarget) hideTarget.style.visibility = 'hidden';
   const dx = to.left + to.width / 2 - (from.left + from.width / 2);
   const dy = to.top + to.height / 2 - (from.top + from.height / 2);
-  const scale =
-    to.width > 120 ? 0.72 : Math.min(1.05, Math.max(0.45, to.width / from.width));
+  const scale = Math.min(1.05, Math.max(0.45, to.width / from.width));
   const dur = 480;
   wrap.animate(
     [
@@ -1626,12 +1534,13 @@ function flyCard(card, target, delay = 0, faceDown = false) {
       },
       { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(${scale})`, opacity: 1 },
     ],
-    { duration: dur, delay, easing: 'cubic-bezier(.22,.8,.32,1)', fill: 'both' },
+    { duration: dur, easing: 'cubic-bezier(.22,.8,.32,1)', fill: 'both' },
   );
   setTimeout(() => {
+    if (!wrap.isConnected) return; // animations were reset meanwhile
     wrap.remove();
-    reveal();
-  }, delay + dur);
+    land();
+  }, dur);
 }
 
 // The discard pile is hidden in compact layouts, so aim at the top edge of the
@@ -1777,26 +1686,38 @@ function frostOverlay(node, hold = 1100) {
 function showEventFx(ev) {
   if (!ev) return 0;
   if (ev.type === 'clearTable') {
+    applyEventToView(ev);
+    render();
     const to = discardTargetRect();
     if (!to) return 0;
     ev.cards.forEach((item, i) => flyCardToDiscard(item, to, i));
     playSound('clear');
     return 760;
   }
-  const name = playerName(ev.playerId) || 'Player';
+  // Note where the cards are before this event moves them.
+  const cardFrom = tableCardNode(ev.card?.id)?.getBoundingClientRect();
+  const usedCards = ev.used
+    ? [ev.card, ev.used].map((c) => ({
+        html: cardHtml(c, '', true),
+        rect: tableCardNode(c.id)?.getBoundingClientRect(),
+      }))
+    : [];
+  const wasThere = !!playerNode(ev.playerId)?.querySelector(`[data-card-id="${CSS.escape(ev.card?.id || '')}"]`);
+  const moves =
+    !!view &&
+    !!ev.card &&
+    (ev.type === 'draw' ||
+      (['freeze', 'flipThree', 'secondChanceGive'].includes(ev.type) && !wasThere));
+  applyEventToView(ev);
+  if (moves) flyingCardIds.add(ev.card.id);
+  render();
+  if (moves) flyCard(ev.card, ev.type === 'draw' ? deckRect() : cardFrom || deckRect());
   const node = playerNode(ev.playerId);
   if (ev.type === 'draw') {
-    const target = drawTargetNode(ev.playerId, ev.card);
-    flyCard(ev.card, target, 0);
-    if (target) setTimeout(() => landPulse(target), 490);
     playSound('draw');
     return 620;
   }
   if (ev.type === 'bust') {
-    // The draw animation before this has finished; now reveal the bust.
-    bustHold.delete(ev.playerId);
-    render();
-    const node = playerNode(ev.playerId);
     node?.classList.add('fx-bust');
     const dup = node?.querySelector('.num-row .card:last-child');
     dup?.classList.add('busting');
@@ -1816,7 +1737,6 @@ function showEventFx(ev) {
       setTimeout(() => node.classList.remove('fx-freeze'), 1100);
     }
     glyphFloat(node, '❄', 7);
-    flyCard(ev.card, drawTargetNode(ev.playerId, ev.card));
     ringPulse(node, 'ice');
     playSound('freeze');
     return 1000;
@@ -1833,6 +1753,8 @@ function showEventFx(ev) {
   if (ev.type === 'secondChance') {
     if (ev.drawn) return 0; // the draw event already shows the card
     node?.classList.add('fx-save');
+    const discard = discardTargetRect();
+    if (discard) usedCards.forEach((item, i) => flyCardToDiscard(item, discard, i));
     ringPulse(node, 'gold');
     setTimeout(() => ringPulse(node, 'green'), 160);
     glyphFloat(node, '🍀', 5);
@@ -1844,7 +1766,6 @@ function showEventFx(ev) {
     node?.classList.add('fx-save');
     ringPulse(node, 'green');
     glyphFloat(node, '🍀', 4);
-    flyCard(ev.card || makeCard('action', 'secondChance'), drawTargetNode(ev.playerId, ev.card));
     playSound('secondChance');
     setTimeout(() => node?.classList.remove('fx-save'), 900);
     return 900;
@@ -1998,6 +1919,7 @@ async function confirmLeave() {
   clearSession();
   me = null;
   state = null;
+  resetFx();
   lastEventSeen = 0;
   lastWinnersKey = null;
   ui.screen = 'home';
@@ -2105,7 +2027,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (action === 'choose-target') {
-    if (!state?.pending || pendingHeld() || state.pending.actorId !== me?.playerId) return;
+    if (!state?.pending || fxActive() || state.pending.actorId !== me?.playerId) return;
     const targetId = el.dataset.playerId;
     if (!targetId) return;
     playSound('click');
@@ -2212,6 +2134,12 @@ document.addEventListener(
   },
   { once: true, capture: true },
 );
+
+// Browsers pause animations in background tabs. Show the current table on
+// return instead of replaying everything that was missed.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && fxActive()) skipToLatest();
+});
 
 setInterval(() => {
   document.querySelectorAll('[data-auto-at]').forEach((el) => {
