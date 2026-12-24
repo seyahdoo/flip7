@@ -196,6 +196,29 @@ test('freeze banks a target and skips them', () => {
   assert.equal(g.playerById('p1').totalScore, 6);
 });
 
+test('a drawn action card stays with its drawer until it is played', () => {
+  const flip = makeCard('action', 'flipThree');
+  const g = newGame({
+    n: 3,
+    drawOrder: [
+      makeCard('number', 2),
+      makeCard('number', 8),
+      makeCard('number', 9),
+      flip, // p1 draws
+      ...[3, 4, 5].map((v) => makeCard('number', v)),
+    ],
+  });
+  g.hit('p1');
+  assert.ok(g.playerById('p1').cards.some((c) => c.id === flip.id));
+  g.chooseTarget('p1', 'p2');
+  assert.equal(g.playerById('p1').cards.some((c) => c.id === flip.id), false);
+  assert.ok(g.playerById('p2').cards.some((c) => c.id === flip.id));
+  // The client moves the card on this event, so it has to say which card.
+  const ev = g.events.find((e) => e.type === 'flipThree');
+  assert.equal(ev.card.id, flip.id);
+  assert.equal(ev.playerId, 'p2');
+});
+
 test('flip three defers action cards until three draws finish', () => {
   const flip = makeCard('action', 'flipThree');
   const freeze = makeCard('action', 'freeze');
@@ -249,7 +272,7 @@ test('seven unique numbers immediately ends the round with +15', () => {
   assert.equal(g.playerById('p0').totalScore, 36);
 });
 
-test('a Flip 7 during the deal ends the round and discards unplayed action cards', () => {
+test('a Flip 7 during the deal ends the round without playing the remaining action cards', () => {
   const g = newGame({
     n: 4,
     drawOrder: [
@@ -265,7 +288,7 @@ test('a Flip 7 during the deal ends the round and discards unplayed action cards
   assert.equal(g.phase, 'roundEnd');
   assert.equal(g.playerById('p0').flip7, true);
   assert.equal(g.pending, null);
-  assert.deepEqual(g.discard.map((c) => c.value), ['freeze']);
+  assert.deepEqual(g.playerById('p3').cards.map((c) => c.value), ['freeze']);
 });
 
 test('game ends only with a unique leader at or above the target', () => {
@@ -344,13 +367,11 @@ test('fuzz: random games preserve cards and never corrupt state', () => {
         assert.equal(res.ok, true, res.error);
       }
 
-      if (!g.pending) {
-        const total =
-          g.deck.length +
-          g.discard.length +
-          g.players.reduce((sum, p) => sum + p.cards.length, 0);
-        assert.equal(total, 94, `card conservation run ${run} step ${steps}`);
-      }
+      const total =
+        g.deck.length +
+        g.discard.length +
+        g.players.reduce((sum, p) => sum + p.cards.length, 0);
+      assert.equal(total, 94, `card conservation run ${run} step ${steps}`);
 
       for (const p of g.players) {
         if (p.status !== 'busted') {

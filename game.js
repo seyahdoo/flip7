@@ -245,7 +245,6 @@ export class Game {
 
       const card = this.draw();
       if (!card) {
-        this.discard.push(...initialDraws.map((d) => d.card));
         this.endRound('deck');
         return;
       }
@@ -262,7 +261,7 @@ export class Game {
             this.discard.push(card);
             this.removeCard(sc.id);
             this.discard.push(sc);
-            this.emit('secondChance', p, card);
+            this.emit('secondChance', p, card, { used: cloneCard(sc) });
             this.logLine(
               `${p.name} used Second Chance — duplicate ${card.value} discarded.`,
               'secondChance',
@@ -286,7 +285,8 @@ export class Game {
         this.emit('secondChance', p, card, { drawn: true });
         this.logLine(`${p.name} drew ${cardName(card)}.`, 'secondChance', p.id);
       } else if (['freeze', 'flipThree'].includes(card.value)) {
-        // Action cards: emit the draw animation and store for Phase 2 resolution.
+        // Action cards wait in the drawer's line until Phase 2 resolves them.
+        p.cards.push(card);
         initialDraws.push({ player: p, card });
       }
 
@@ -306,7 +306,6 @@ export class Game {
       if (this.phase !== 'setup') {
         // Resolving a card ended the round (a Flip 7 during the deal). The
         // remaining action cards are never played.
-        this.discard.push(...initialDraws.slice(resolveIdx).map((d) => d.card));
         return;
       }
       if (resolveIdx >= initialDraws.length) {
@@ -382,7 +381,7 @@ export class Game {
           this.discard.push(card);
           this.removeCard(sc.id);
           this.discard.push(sc);
-          this.emit('secondChance', player, card);
+          this.emit('secondChance', player, card, { used: cloneCard(sc) });
           this.logLine(
             `${player.name} used Second Chance — duplicate ${card.value} discarded.`,
             'secondChance',
@@ -425,8 +424,8 @@ export class Game {
 
     // Freeze / Flip Three
     this.logLine(`${player.name} drew ${cardName(card)}.`, card.value, player.id);
+    player.cards.push(card); // held by the drawer until it is played
     if (mode === 'flipThree' && deferred) {
-      player.cards.push(card);
       deferred.push(card);
       this.emit('defer', player, card);
       return done(true);
@@ -540,8 +539,8 @@ export class Game {
   applyAction(actor, card, target, done) {
     if (!target) {
       // Nothing legal — drop the card.
-      // It may not be in anyone's line yet.
-      this.discard.push(this.removeCard(card.id) || card);
+      const removed = this.removeCard(card.id);
+      if (removed) this.discard.push(removed);
       return done();
     }
     this.moveActionCard(card, target);
@@ -551,17 +550,17 @@ export class Game {
       return;
     }
     if (card.value === 'flipThree') {
-      this.flipThree(target, done);
+      this.flipThree(target, card, done);
       return;
     }
     done();
   }
 
-  flipThree(recipient, done) {
+  flipThree(recipient, card, done) {
     if (!this.isActive(recipient)) return done();
     const deferred = [];
     let remaining = 3;
-    this.emit('flipThree', recipient);
+    this.emit('flipThree', recipient, card);
     this.logLine(`🔄 ${recipient.name} must flip three!`, 'flipThree', recipient.id);
 
     const step = () => {
