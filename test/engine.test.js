@@ -249,6 +249,25 @@ test('seven unique numbers immediately ends the round with +15', () => {
   assert.equal(g.playerById('p0').totalScore, 36);
 });
 
+test('a Flip 7 during the deal ends the round and discards unplayed action cards', () => {
+  const g = newGame({
+    n: 4,
+    drawOrder: [
+      makeCard('number', 0), // p0 setup
+      makeCard('action', 'flipThree'), // p1 setup
+      makeCard('action', 'flipThree'), // p2 setup
+      makeCard('action', 'freeze'), // p3 setup, never played
+      ...[1, 2, 3, 4, 5, 6].map((v) => makeCard('number', v)),
+    ],
+  });
+  assert.equal(g.chooseTarget('p1', 'p0').ok, true);
+  assert.equal(g.chooseTarget('p2', 'p0').ok, true);
+  assert.equal(g.phase, 'roundEnd');
+  assert.equal(g.playerById('p0').flip7, true);
+  assert.equal(g.pending, null);
+  assert.deepEqual(g.discard.map((c) => c.value), ['freeze']);
+});
+
 test('game ends only with a unique leader at or above the target', () => {
   const g = newGame({
     targetScore: 20,
