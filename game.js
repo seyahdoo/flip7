@@ -245,6 +245,7 @@ export class Game {
 
       const card = this.draw();
       if (!card) {
+        this.discard.push(...initialDraws.map((d) => d.card));
         this.endRound('deck');
         return;
       }
@@ -302,6 +303,12 @@ export class Game {
     let resolveIdx = 0;
     
     const continuePhase2 = () => {
+      if (this.phase !== 'setup') {
+        // Resolving a card ended the round (a Flip 7 during the deal). The
+        // remaining action cards are never played.
+        this.discard.push(...initialDraws.slice(resolveIdx).map((d) => d.card));
+        return;
+      }
       if (resolveIdx >= initialDraws.length) {
         this.finishSetup();
         return;
@@ -465,9 +472,7 @@ export class Game {
   pauseTarget(actor, card, onResolve) {
     const eligible = this.activePlayers();
     if (!eligible.length) {
-      const removed = this.removeCard(card.id);
-      if (removed) this.discard.push(removed);
-      onResolve(null);
+      onResolve(null); // applyAction discards the card
       return;
     }
     if (eligible.length === 1) {
@@ -535,8 +540,8 @@ export class Game {
   applyAction(actor, card, target, done) {
     if (!target) {
       // Nothing legal — drop the card.
-      const removed = this.removeCard(card.id);
-      if (removed) this.discard.push(removed);
+      // It may not be in anyone's line yet.
+      this.discard.push(this.removeCard(card.id) || card);
       return done();
     }
     this.moveActionCard(card, target);

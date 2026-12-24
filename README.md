@@ -129,6 +129,7 @@ Project layout:
 | `public/styles.css` | Visual system and responsive/mobile layout |
 | `public/index.html` | App shell |
 | `test/engine.test.js` | Deck, scoring, actions, Flip 7, and fuzz tests |
+| `test/server.test.js` | Malformed input, host transfer, and seat reclaim over real sockets |
 | `test/bots.test.js` | Bot stay thresholds and target selection |
 
 No build step: the browser loads plain ES modules and local fonts.

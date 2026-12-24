@@ -92,7 +92,7 @@ const MAX_PLAYERS = 18;
 const MIN_PLAYERS = 2;
 const ALLOWED_TARGETS = [100, 150, 200, 300];
 const DISCONNECT_AUTOPLAY_MS = 20000;
-const HOST_TRANSFER_MS = 15000;
+const HOST_TRANSFER_MS = Number(process.env.HOST_TRANSFER_MS) || 15000;
 const LOBBY_DROP_MS = 90000;
 const BOT_THINK_MIN_MS = 800;
 const BOT_THINK_MAX_MS = 1500;
@@ -158,6 +158,7 @@ function makeRoom(hostPlayer) {
     botTimer: null,
     botActionFor: null,
     hostTimer: null,
+    gameSeq: 0,
     removeTimers: new Map(),
   };
 }
@@ -196,7 +197,7 @@ function lobbyState(room) {
       isHost: p.id === room.hostId,
       isBot: !!p.isBot,
     })),
-    autoActionAt: null,
+    autoActionIn: null,
     autoActionFor: null,
   };
 }
@@ -204,6 +205,7 @@ function lobbyState(room) {
 function gameState(room) {
   const state = room.game.publicState();
   state.code = room.code;
+  state.gameId = room.gameSeq;
   state.hostId = room.hostId;
   state.maxPlayers = MAX_PLAYERS;
   for (const p of state.players) {
@@ -212,7 +214,8 @@ function gameState(room) {
     p.isHost = p.id === room.hostId;
     p.isBot = !!(rp && rp.isBot);
   }
-  state.autoActionAt = room.autoActionAt;
+  // Send time remaining, not a timestamp: device clocks rarely match the server.
+  state.autoActionIn = room.autoActionAt ? Math.max(0, room.autoActionAt - Date.now()) : null;
   state.autoActionFor = room.autoActionFor;
   return state;
 }
@@ -239,15 +242,26 @@ function touch(room) {
 // ---------------------------------------------------------------------------
 
 function scheduleHostCheck(room) {
-  clearTimeout(room.hostTimer);
-  room.hostTimer = null;
   const host = findPlayer(room, room.hostId);
-  if (host && host.connected) return;
-  if (!connectedHumans(room).length) return;
+  const candidates = connectedHumans(room);
+  if (host?.connected || !candidates.length) {
+    clearTimeout(room.hostTimer);
+    room.hostTimer = null;
+    return;
+  }
+  if (!host) {
+    // The host's seat is gone, so there is nobody to wait for.
+    clearTimeout(room.hostTimer);
+    room.hostTimer = null;
+    room.hostId = candidates[0].id;
+    return;
+  }
+  // Other players coming and going must not cancel or restart the countdown.
+  if (room.hostTimer) return;
   room.hostTimer = setTimeout(() => {
     room.hostTimer = null;
     const currentHost = findPlayer(room, room.hostId);
-    if (currentHost && !currentHost.connected) {
+    if (!currentHost?.connected) {
       const next = connectedHumans(room)[0];
       if (next) {
         room.hostId = next.id;
@@ -459,7 +473,25 @@ function broadcastError(socket, message) {
 io.on('connection', (socket) => {
   socket.data.lastAction = 0;
 
-  socket.on('room:create', ({ name } = {}, ack) => {
+  // Payloads come from the network and can be anything. Normalize them and keep
+  // a handler error from taking down the server and every room with it.
+  const on = (event, handler) => {
+    socket.on(event, (payload, ack) => {
+      if (typeof payload === 'function') {
+        ack = payload;
+        payload = {};
+      }
+      if (!payload || typeof payload !== 'object') payload = {};
+      try {
+        handler(payload, ack);
+      } catch (err) {
+        console.error(err);
+        ackError(ack, 'Something went wrong. Try again.');
+      }
+    });
+  };
+
+  on('room:create', ({ name } = {}, ack) => {
     try {
       if (socket.data.roomCode) return ackError(ack, 'You are already in a room.');
       const clean = sanitizeName(name);
@@ -484,7 +516,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('room:join', ({ code, name, token } = {}, ack) => {
+  on('room:join', ({ code, name, token, resume } = {}, ack) => {
     try {
       const roomCode = String(code || '').trim().toUpperCase();
       if (!/^[A-Z0-9]{4}$/.test(roomCode)) return ackError(ack, 'Room codes are 4 letters.');
@@ -495,6 +527,12 @@ io.on('connection', (socket) => {
       if (token) {
         const existing = room.players.find((p) => p.token === token);
         if (existing) {
+          // A new tab offering a remembered seat must not take it from a tab
+          // that is still playing.
+          if (resume && existing.connected && existing.socketId !== socket.id) {
+            if (typeof ack === 'function') ack({ ok: false, inUse: true, error: 'That seat is open in another tab.' });
+            return;
+          }
           if (existing.socketId && existing.socketId !== socket.id) {
             const old = io.sockets.sockets.get(existing.socketId);
             if (old) {
@@ -505,10 +543,9 @@ io.on('connection', (socket) => {
             }
           }
           clearPlayerTimers(room, existing.id);
-          clearTimeout(room.hostTimer);
-          room.hostTimer = null;
           existing.connected = true;
           existing.socketId = socket.id;
+          scheduleHostCheck(room);
           if (room.game) room.game.setConnected(existing.id, true);
           attachSocket(socket, room, existing);
           broadcast(room);
@@ -547,7 +584,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('lobby:target', ({ target } = {}, ack) => {
+  on('lobby:target', ({ target } = {}, ack) => {
     const ctx = loadRoom(socket);
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
@@ -560,7 +597,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('lobby:add-bot', (_payload, ack) => {
+  on('lobby:add-bot', (_payload, ack) => {
     const ctx = loadRoom(socket);
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
@@ -580,7 +617,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('lobby:remove-bot', ({ playerId } = {}, ack) => {
+  on('lobby:remove-bot', ({ playerId } = {}, ack) => {
     const ctx = loadRoom(socket);
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
@@ -594,7 +631,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('game:start', (_payload, ack) => {
+  on('game:start', (_payload, ack) => {
     const ctx = loadRoom(socket);
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
@@ -611,6 +648,7 @@ io.on('connection', (socket) => {
     room.players = seated;
     if (!findPlayer(room, room.hostId)) room.hostId = seated[0].id;
 
+    room.gameSeq += 1;
     room.game = new Game({
       players: seated.map((p) => ({ id: p.id, name: p.name })),
       targetScore: room.targetScore,
@@ -621,7 +659,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('game:hit', (_payload, ack) => {
+  on('game:hit', (_payload, ack) => {
     const ctx = loadRoom(socket);
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
@@ -633,7 +671,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('game:stay', (_payload, ack) => {
+  on('game:stay', (_payload, ack) => {
     const ctx = loadRoom(socket);
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
@@ -645,7 +683,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('game:choose-target', ({ targetId } = {}, ack) => {
+  on('game:choose-target', ({ targetId } = {}, ack) => {
     const ctx = loadRoom(socket);
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
@@ -657,7 +695,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('game:choose-second-chance', ({ targetId } = {}, ack) => {
+  on('game:choose-second-chance', ({ targetId } = {}, ack) => {
     const ctx = loadRoom(socket);
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
@@ -669,7 +707,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('game:next-round', (_payload, ack) => {
+  on('game:next-round', (_payload, ack) => {
     const ctx = loadRoom(socket);
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
@@ -682,7 +720,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('game:play-again', (_payload, ack) => {
+  on('game:play-again', (_payload, ack) => {
     const ctx = loadRoom(socket);
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
@@ -693,6 +731,7 @@ io.on('connection', (socket) => {
     if (seated.length < MIN_PLAYERS) return ackError(ack, 'You need at least 2 connected players.');
     room.players = seated;
     if (!findPlayer(room, room.hostId)) room.hostId = seated[0].id;
+    room.gameSeq += 1;
     room.game = new Game({
       players: seated.map((p) => ({ id: p.id, name: p.name })),
       targetScore: room.targetScore,
@@ -703,7 +742,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('game:to-lobby', (_payload, ack) => {
+  on('game:to-lobby', (_payload, ack) => {
     const ctx = loadRoom(socket);
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
@@ -717,7 +756,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('room:leave', (_payload, ack) => {
+  on('room:leave', (_payload, ack) => {
     const ctx = loadRoom(socket);
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;

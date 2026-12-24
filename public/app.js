@@ -3,6 +3,9 @@
 const appEl = document.getElementById('app');
 const fxLayer = document.getElementById('fx-layer');
 const toastLayer = document.getElementById('toasts');
+// Modals live outside #app so game updates don't rebuild (and re-scroll) them.
+const modalRoot = document.createElement('div');
+appEl.after(modalRoot);
 
 const TARGET_OPTIONS = [100, 150, 200, 300];
 const NUM_COLORS = {
@@ -111,6 +114,8 @@ let lastWinnersKey = null;
 let audioCtx = null;
 let info = { urls: [], local: '', origin: '' };
 let rejoinInFlight = false;
+// True while `me` is a seat remembered from a closed tab, not yet reclaimed.
+let resumingSeat = false;
 
 const params = new URLSearchParams(location.search);
 const roomParam = String(params.get('room') || '')
@@ -122,6 +127,7 @@ const ui = {
   screen: 'home',
   modal: null,
   lastModal: null,
+  modalKey: null,
   tab: roomParam ? 'join' : 'create',
   nameValue: localStorage.getItem('flip7.name') || '',
   codeValue: roomParam,
@@ -133,9 +139,11 @@ const ui = {
   hasBooted: false,
 };
 
-function loadSession() {
+// sessionStorage keeps each tab on its own seat; the localStorage copy lets a
+// reopened tab reclaim the last seat used in this browser.
+function readSession(storage) {
   try {
-    const raw = sessionStorage.getItem('flip7.session');
+    const raw = window[storage].getItem('flip7.session');
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || !parsed.code || !parsed.token) return null;
@@ -145,18 +153,34 @@ function loadSession() {
   }
 }
 
+function loadSession() {
+  const own = readSession('sessionStorage');
+  if (own) return own;
+  const remembered = readSession('localStorage');
+  // An invite to a different room wins over the remembered seat.
+  if (!remembered || (roomParam && roomParam !== remembered.code)) return null;
+  resumingSeat = true;
+  return remembered;
+}
+
 function saveSession() {
   if (!me) return;
-  try {
-    sessionStorage.setItem('flip7.session', JSON.stringify(me));
-  } catch {
-    /* private mode */
+  for (const storage of ['sessionStorage', 'localStorage']) {
+    try {
+      window[storage].setItem('flip7.session', JSON.stringify(me));
+    } catch {
+      /* private mode */
+    }
   }
 }
 
-function clearSession() {
+function clearSession({ keepRemembered = false } = {}) {
   try {
     sessionStorage.removeItem('flip7.session');
+    // Another tab may have stored its own seat since; leave that one alone.
+    if (!keepRemembered && readSession('localStorage')?.token === me?.token) {
+      localStorage.removeItem('flip7.session');
+    }
   } catch {
     /* ignore */
   }
@@ -326,7 +350,7 @@ function emitAck(event, payload, timeout = 8000) {
     const send = () => {
       clearTimeout(connectTimer);
       timer = setTimeout(() => {
-        finish({ ok: false, error: 'The server did not respond. Try again.' });
+        finish({ ok: false, offline: true, error: 'The server did not respond. Try again.' });
       }, timeout);
       socket.emit(event, payload, finish);
     };
@@ -339,7 +363,7 @@ function emitAck(event, payload, timeout = 8000) {
     // Wait briefly for the reconnect instead of failing the action outright.
     if (!socket.connected) {
       connectTimer = setTimeout(() => {
-        finish({ ok: false, error: 'Still reconnecting — try again in a moment.' });
+        finish({ ok: false, offline: true, error: 'Still reconnecting — try again in a moment.' });
       }, Math.min(timeout, 5000));
       socket.once('connect', onConnect);
       return;
@@ -394,7 +418,7 @@ function setupSocket() {
 
 
   socket.on('session:replaced', () => {
-    clearSession();
+    clearSession({ keepRemembered: true });
     me = null;
     state = null;
     lastEventSeen = 0;
@@ -421,8 +445,10 @@ function setupSocket() {
 async function attemptRejoin() {
   if (!me?.token || !me?.code || rejoinInFlight) return;
   rejoinInFlight = true;
-  const res = await emitAck('room:join', { code: me.code, token: me.token });
+  const resume = resumingSeat;
+  const res = await emitAck('room:join', { code: me.code, token: me.token, resume });
   rejoinInFlight = false;
+  resumingSeat = false;
   if (res.ok) {
     me = {
       code: res.code,
@@ -437,14 +463,14 @@ async function attemptRejoin() {
       /* ignore */
     }
   } else {
-    clearSession();
+    clearSession({ keepRemembered: !!(res.inUse || res.offline) });
     me = null;
     state = null;
     lastEventSeen = 0;
     ui.screen = 'home';
     ui.tab = roomParam ? 'join' : 'create';
     ui.codeValue = roomParam;
-    if (res.error && !/not found/i.test(res.error)) toast(res.error, 'error');
+    if (!resume && res.error && !/not found/i.test(res.error)) toast(res.error, 'error');
     render();
   }
 }
@@ -453,13 +479,18 @@ function handleState(next) {
   if (!next) return;
   const prev = state;
   const prevPhase = prev?.phase;
+  if (next.autoActionIn != null) next.autoActionAt = Date.now() + next.autoActionIn;
+  // Each game numbers its events from 1.
+  const newGame = prev?.gameId !== next.gameId;
+  if (newGame) lastEventSeen = 0;
+  const newDeal = !!prev && (newGame || prev.round !== next.round);
   // Capture the current table before replacing it so a new deal can sweep the
   // previous round's cards into the discard pile.
   const clearingRound = !!(
     prev &&
     prev.phase !== 'lobby' &&
     next.phase !== 'lobby' &&
-    prev.round !== next.round
+    newDeal
   );
   const discardCards = clearingRound ? captureDiscardCards() : [];
   state = next;
@@ -473,7 +504,7 @@ function handleState(next) {
   // A new deal (or a return to the lobby) invalidates any draw animations that
   // are still queued from the previous round — replaying them would show cards
   // that no longer exist on the table.
-  if (prev && (prev.round !== next.round || (prev.phase !== 'lobby' && next.phase === 'lobby'))) {
+  if (newDeal) {
     clearEventFx();
   }
 
@@ -493,7 +524,8 @@ function handleState(next) {
   const maxSeq = batch.reduce((m, e) => Math.max(m, e?.seq || 0), 0);
   if (maxSeq > lastEventSeen) {
     const fresh = batch.filter((e) => e && e.seq > lastEventSeen && e.type !== 'turn');
-    const isFirstState = lastEventSeen === 0;
+    // Joining mid-game: what already happened is on the table, don't replay it.
+    const isFirstState = !prev;
     lastEventSeen = maxSeq;
     if (!isFirstState && fresh.length) enqueueEventFx(fresh);
   } else if (maxSeq && maxSeq < lastEventSeen) {
@@ -600,7 +632,11 @@ function render() {
   } else {
     appEl.innerHTML = gameHtml();
   }
-  if (ui.modal) appEl.insertAdjacentHTML('beforeend', modalHtml());
+  const modalKey = ui.modal && `${ui.modal}:${!!state && state.phase !== 'lobby'}`;
+  if (modalKey !== ui.modalKey) {
+    ui.modalKey = modalKey;
+    modalRoot.innerHTML = modalHtml();
+  }
   applyFxHides();
 
   document.body.classList.toggle('modal-open', !!ui.modal);
@@ -1425,9 +1461,15 @@ function hidePendingFxCards(events) {
 function enqueueEventFx(events) {
   fxQueue.push(...events);
   for (const ev of events) if (ev.type === 'bust' && ev.playerId) bustHold.add(ev.playerId);
+  // Cards are already rendered at their destinations. Hide any that will be
+  // animated so they don't flash in place before (or while) earlier animations
+  // play. Do this before trimming, which reveals the cards it drops.
+  hidePendingFxCards(events);
   if (fxQueue.length > 24) {
     const dropped = fxQueue.splice(0, fxQueue.length - 24);
     for (const ev of dropped) {
+      if (ev.type === 'bust') bustHold.delete(ev.playerId);
+      if (ev.type === 'clearTable') tableClearFx = false;
       const id = fxCardId(ev);
       if (id) {
         hiddenFxCardIds.delete(id);
@@ -1437,9 +1479,6 @@ function enqueueEventFx(events) {
       }
     }
   }
-  // Cards are already rendered at their destinations. Hide any that will be
-  // animated so they don't flash in place before (or while) earlier animations play.
-  hidePendingFxCards(events);
   // Start after the next paint so the freshly rendered cards are laid out and
   // the flight can aim at their real positions.
   requestAnimationFrame(() => drainEventFx());
