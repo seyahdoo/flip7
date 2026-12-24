@@ -133,7 +133,8 @@ let socket = null;
 let lastEventSeen = 0;
 let lastWinnersKey = null;
 let audioCtx = null;
-let info = { urls: [], local: '', origin: '' };
+let info = { hosted: false, urls: [], local: '', origin: '' };
+let infoReady = null;
 let rejoinInFlight = false;
 // True while `me` is a seat remembered from a closed tab, not yet reclaimed.
 let resumingSeat = false;
@@ -413,6 +414,7 @@ function setupSocket() {
     if (me?.token && me?.code) {
       if (!rejoinInFlight) await attemptRejoin();
     } else if (!ui.hasBooted) {
+      await infoReady;
       ui.screen = 'home';
     }
     ui.hasBooted = true;
@@ -685,7 +687,7 @@ function homeHtml() {
     <section class="hero">
       <div class="hero-topline">
         <span class="dot-live"></span>
-        <span class="hero-kicker">Same Wi-Fi · No downloads</span>
+        <span class="hero-kicker">${info.hosted ? 'Play from anywhere' : 'Same Wi-Fi'} · No downloads</span>
       </div>
       <h1 class="hero-title">FLIP<span class="seven">7</span></h1>
       <p class="hero-tagline">Push your luck. <b>Flip seven.</b><br/>Don't flip the same number twice.</p>
@@ -747,7 +749,7 @@ function homeHtml() {
 
         <div class="entry-note">
           ${icon('wifi')}
-          <span><strong>Everyone needs the same Wi-Fi.</strong> The host shares a link or room code, and everyone plays from their own phone or laptop.</span>
+          <span><strong>${info.hosted ? 'Friends can join from anywhere.' : 'Everyone needs the same Wi-Fi.'}</strong> The host shares a link or room code, and everyone plays from their own phone or laptop.</span>
         </div>
       </div>
     </section>
@@ -879,7 +881,11 @@ function lobbyHtml() {
           <button class="btn btn-sm btn-ghost" style="color:var(--paper);border-color:rgba(255,248,232,.3)" data-action="open-rules">${icon('help', 'icon icon-sm')} Rules</button>
         </div>
         <div class="invite-note">
-          Everyone must be on the same Wi-Fi. If the link won't open, check that your firewall allows Node.js, or just share the room code.
+          ${
+            info.hosted
+              ? 'Friends can join from anywhere with this link, the QR code, or the room code.'
+              : "Everyone must be on the same Wi-Fi. If the link won't open, check that your firewall allows Node.js, or just share the room code."
+          }
         </div>
       </aside>
     </div>
@@ -2195,7 +2201,7 @@ ui.tab = roomParam ? 'join' : 'create';
 ui.codeValue = roomParam;
 
 render();
-fetchInfo();
+infoReady = fetchInfo();
 setupSocket();
 
 // TEMP DEBUG HOOK

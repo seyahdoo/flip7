@@ -12,6 +12,8 @@ import { botWantsStay, chooseBotTarget } from './bots.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
+// Render sets this to the service's public https://….onrender.com address.
+const PUBLIC_URL = process.env.RENDER_EXTERNAL_URL || '';
 
 // Pick LAN addresses friends can actually reach. Prefer real Wi-Fi/Ethernet
 // private addresses over APIPA, CGNAT and virtual adapters (Tailscale, Hyper-V,
@@ -50,13 +52,17 @@ const io = new Server(server, {
 });
 
 app.disable('x-powered-by');
+// Behind a host's proxy, trust its headers so req.protocol is https.
+if (PUBLIC_URL) app.set('trust proxy', 1);
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0, etag: true, index: 'index.html' }));
 
 app.get('/health', (_req, res) => res.json({ ok: true, rooms: rooms.size }));
 
 app.get('/api/info', (req, res) => {
   res.json({
-    urls: lanUrls(),
+    hosted: Boolean(PUBLIC_URL),
+    // The machine's own addresses are private to the host, so players can't use them.
+    urls: PUBLIC_URL ? [] : lanUrls(),
     local: `http://localhost:${PORT}`,
     origin: `${req.protocol}://${req.get('host')}`,
   });
@@ -820,6 +826,10 @@ setInterval(() => {
 // ---------------------------------------------------------------------------
 
 server.listen(PORT, HOST, () => {
+  if (PUBLIC_URL) {
+    console.log(`FLIP 7 is running at ${PUBLIC_URL} (port ${PORT})`);
+    return;
+  }
   console.log('');
   console.log('  ♠ ♥  FLIP 7  ♦ ♣');
   console.log('  ------------------------------------');

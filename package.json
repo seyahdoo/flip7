@@ -9,6 +9,9 @@
     "dev": "node --watch server.js",
     "test": "node --test"
   },
+  "engines": {
+    "node": ">=20 <27"
+  },
   "keywords": ["flip7", "card-game", "socket.io", "lan"],
   "author": "",
   "license": "MIT",

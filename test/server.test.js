@@ -33,6 +33,29 @@ after(() => {
   server?.kill();
 });
 
+test('on Render, invites use the public address instead of private ones', async () => {
+  const probe = net.createServer().listen(0, '127.0.0.1');
+  await once(probe, 'listening');
+  const { port } = probe.address();
+  probe.close();
+  await once(probe, 'close');
+  const hosted = spawn(process.execPath, ['server.js'], {
+    cwd: root,
+    env: { ...process.env, PORT: String(port), RENDER_EXTERNAL_URL: 'https://flip7.onrender.com' },
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  try {
+    await once(hosted.stdout, 'data');
+    const res = await fetch(`http://127.0.0.1:${port}/api/info`, { headers: { 'X-Forwarded-Proto': 'https' } });
+    const info = await res.json();
+    assert.equal(info.hosted, true);
+    assert.deepEqual(info.urls, []);
+    assert.match(info.origin, /^https:/);
+  } finally {
+    hosted.kill();
+  }
+});
+
 async function client() {
   const s = io(url, { forceNew: true, reconnection: false });
   sockets.push(s);

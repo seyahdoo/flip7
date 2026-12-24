@@ -54,6 +54,18 @@ $env:PORT=8080; npm start    # PowerShell
 
 `HOST` defaults to `0.0.0.0` so other devices can connect.
 
+## Host it online (Render, free)
+
+`render.yaml` describes a free web service, so friends can play without sharing a Wi‑Fi.
+
+1. Sign in at <https://dashboard.render.com> and choose **New > Blueprint**.
+2. Connect this GitHub repo, name the Blueprint, and click **Deploy Blueprint**.
+3. Open the service's `https://….onrender.com` address and create a room.
+
+Rooms live in memory. They are lost when the service restarts, which includes every push
+to `main` (Render redeploys on each one), and when it sleeps after 15 minutes without
+traffic. Waking up takes about a minute.
+
 ## Play
 
 1. The host creates a room and shares the code/link/QR.
