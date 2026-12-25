@@ -110,8 +110,7 @@ const CARD_ICONS = {
       .join('') +
     '</g>',
   secondChance:
-    '<path fill="currentColor" d="M24 43C10 33.5 4 26 4 17.5 4 11 9 6 15 6c3.8 0 7 1.9 9 5 2-3.1 5.2-5 9-5 6 0 11 5 11 11.5C44 26 38 33.5 24 43Z"/>' +
-    '<path fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" d="M24 17v13M17.5 23.5h13"/>',
+    '<path fill="currentColor" d="M24 43C10 33.5 4 26 4 17.5 4 11 9 6 15 6c3.8 0 7 1.9 9 5 2-3.1 5.2-5 9-5 6 0 11 5 11 11.5C44 26 38 33.5 24 43Z"/>',
 };
 
 function cardIcon(value) {
