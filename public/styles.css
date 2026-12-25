@@ -981,13 +981,12 @@ a {
   opacity: 0.6;
 }
 .action-btn.hit {
-  background: #2fa84b;
+  background: var(--orange);
   color: #fff;
 }
 .action-btn.stay {
-  background: #e23b3b;
-  color: #fff;
-  justify-content: flex-end; /* no icon: keep the key hint level with Hit's */
+  background: var(--yellow);
+  color: var(--ink);
 }
 .action-btn:hover:not(:disabled) {
   transform: translateY(-2px);
@@ -3298,18 +3297,18 @@ body.shake .app {
     opacity: 0;
   }
 }
-.fx-stay {
+.fx-hand {
   display: grid;
   place-items: center;
   color: #215f16;
 }
-.fx-stay .icon {
+.fx-hand .icon {
   width: 84px;
   height: 84px;
-  stroke-width: 3.5;
-  animation: stayStamp 0.85s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  fill: #e4f8dc;
+  animation: handStop 0.85s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
-@keyframes stayStamp {
+@keyframes handStop {
   0% {
     transform: scale(2.2) rotate(-16deg);
     opacity: 0;
@@ -3336,25 +3335,6 @@ body.shake .app {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-}
-.legend-btn {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 24px;
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  color: #fff;
-}
-.legend-btn .icon {
-  width: 16px;
-  height: 16px;
-}
-.legend-btn.hit {
-  background: #2fa84b;
-}
-.legend-btn.stay {
-  background: #e23b3b;
 }
 
 @media (max-width: 760px) {
