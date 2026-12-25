@@ -27,24 +27,18 @@ const ACTION_META = {
   freeze: {
     label: 'Freeze',
     cls: 'freeze',
-    verb: 'freeze',
-    pick: 'Tap a highlighted player to freeze them.',
     me: 'Freeze me',
     them: 'Freeze them',
   },
   flipThree: {
     label: 'Flip Three',
     cls: 'flip3',
-    verb: 'give Flip Three to',
-    pick: 'Tap a highlighted player to give them Flip Three.',
     me: 'Take Flip 3',
     them: 'Send Flip 3',
   },
   secondChance: {
     label: 'Second Chance',
     cls: 'sc',
-    verb: 'give it to',
-    pick: 'Tap a highlighted player to hand over the extra Second Chance.',
     me: 'Give to me',
     them: 'Give to them',
   },
@@ -91,6 +85,21 @@ const ICONS = {
   refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
   spark: '<path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/><path d="m5 15 .6 1.6L7 17l-1.4.4L5 19l-.6-1.6L3 17l1.4-.4L5 15Z"/>',
   cards: '<rect x="3" y="5" width="11" height="15" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v12"/><path d="M7 10h3M8.5 8.5v3M15 9h1M15 16h1"/>',
+  // Table icons: these stand in for words, so each is also explained in the rules.
+  hit: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M12 8.5v7M8.5 12h7"/>',
+  hand: '<path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
+  tap: '<path d="M18 11v-1a2 2 0 0 0-4 0"/><path d="M14 10V9a2 2 0 0 0-4 0v1"/><path d="M10 9.5V4a2 2 0 0 0-4 0v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
+  snow: '<path d="M12 2v20M3.34 7l17.32 10M20.66 7 3.34 17"/><path d="m9 3.5 3 3 3-3M9 20.5l3-3 3 3"/>',
+  bust: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="m14 2.5-3.5 6 4 3-4.5 5 2 5"/>',
+  star: '<polygon fill="currentColor" points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  bot: '<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
+  offline: '<line x1="2" y1="2" x2="22" y2="22"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>',
+  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>',
+  shuffle: '<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>',
+  hourglass: '<path d="M5 22h14M5 2h14"/><path d="M17 22v-4.17a2 2 0 0 0-.59-1.420L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"/><path d="M7 2v4.17a2 2 0 0 0 .59 1.420L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
+  scales: '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10M12 3v18M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+  trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.210C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.210C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
   display: '<rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/>',
 };
 
@@ -503,7 +512,14 @@ const MAX_QUEUED_STATES = 12;
 
 function handleState(next) {
   if (!next) return;
-  if (next.autoActionIn != null) next.autoActionAt = Date.now() + next.autoActionIn;
+  if (next.autoActionIn != null) {
+    next.autoActionAt = Date.now() + next.autoActionIn;
+    // The server sends only the time left, so the first value seen is the whole.
+    const latest = stateQueue.at(-1) || state;
+    const same =
+      latest?.autoActionFor === next.autoActionFor && Math.abs(latest.autoActionAt - next.autoActionAt) < 1500;
+    next.autoActionTotal = same ? latest.autoActionTotal : next.autoActionIn;
+  }
   const leavingTable = next.phase === 'lobby' || (state && state.gameId !== next.gameId);
   if (leavingTable || document.hidden || stateQueue.length >= MAX_QUEUED_STATES) {
     // Nothing to watch, or too far behind to be worth replaying.
@@ -556,6 +572,7 @@ function applyState(next, animate) {
 // The table has caught up with the current state.
 function settleTable() {
   view = null;
+  if (!flipThreeRun?.left) flipThreeRun = null;
   flyingCardIds.clear();
   if (state?.phase === 'gameEnd') {
     const key = `${state.code}:${state.gameId}:${state.round}`;
@@ -901,8 +918,8 @@ function gameHtml() {
           <span class="room-code-text">${esc(state.code)}</span>
           <button data-action="copy-code" aria-label="Copy room code" title="Copy room code">${icon('copy', 'icon icon-sm')}</button>
         </div>
-        <span class="header-stat round-stat">Round <b>${state.round}</b></span>
-        <span class="header-stat">Target <b>${state.targetScore}</b></span>
+        <span class="header-stat round-stat" title="Round">${icon('refresh', 'icon icon-sm')}<span class="sr-only">Round</span> <b>${state.round}</b></span>
+        <span class="header-stat" title="Target score">${icon('flag', 'icon icon-sm')}<span class="sr-only">Target</span> <b>${state.targetScore}</b></span>
       </div>
       <div class="gamebar-spacer"></div>
       <div class="gamebar-actions">
@@ -933,22 +950,21 @@ function gameHtml() {
 function pileHtml(kind) {
   if (kind === 'deck') {
     return `
-      <div class="pile">
-        <span class="pile-label">Deck</span>
+      <div class="pile" title="Deck">
+        <span class="sr-only">Cards left in the deck</span>
         <div class="deck-stack" aria-hidden="true">
           ${cardBackHtml()}
           ${cardBackHtml()}
           ${cardBackHtml()}
         </div>
         <div class="pile-count">${state.deckCount}</div>
-        <div class="pile-sub">cards left</div>
       </div>`;
   }
   return `
-    <div class="pile">
-      <span class="pile-label">Discard</span>
-      <div class="discard-stack">${state.discardCount ? `${state.discardCount}<br/>cards` : 'empty'}</div>
-      <div class="pile-sub">out of play</div>
+    <div class="pile" title="Discard pile">
+      <span class="sr-only">Cards in the discard pile</span>
+      <div class="discard-stack">${icon('close')}</div>
+      <div class="pile-count">${state.discardCount || 0}</div>
     </div>`;
 }
 
@@ -964,10 +980,13 @@ function playerHtml(p) {
   const others = p.cards.filter((c) => c.kind !== 'number');
   const roundScore = p.roundScore || 0;
   const lineClass = p.status === 'busted' ? 'zero' : p.flip7 ? 'flip' : roundScore > 0 ? 'plus' : '';
-  const roundText =
-    p.status === 'busted'
-      ? ''
-      : `${roundScore}`;
+  const roundText = p.status === 'busted' ? '0' : `+${roundScore}`;
+  // The two equal cards that caused the bust, so it explains itself.
+  const values = nums.map((c) => c.value);
+  const dup = p.status === 'busted' ? values.find((v, i) => values.indexOf(v) !== i) : undefined;
+  const settled = !view && !fxActive();
+  const isWinner = settled && state.phase === 'gameEnd' && !!state.winners?.includes(p.id);
+  const isTied = settled && tiedPlayers().includes(p);
   const targetLabel = pending
     ? pending.type === 'sc-give'
       ? isMe
@@ -983,224 +1002,217 @@ function playerHtml(p) {
     p.connected === false ? 'is-away' : '',
     `status-${p.status}`,
     targetable ? 'is-targetable' : eligible ? 'is-eligible' : '',
+    isWinner ? 'is-winner' : '',
+    isTied ? 'is-tied' : '',
+    nums.length === 6 && p.status === 'active' ? 'is-close' : '',
   ]
     .filter(Boolean)
     .join(' ');
 
-  let hint = '';
-  if (p.flip7) hint = 'FLIP 7! +15';
-  else if (p.status === 'busted') hint = 'Out for the round';
-  else if (p.status === 'frozen') hint = 'Banked by freeze';
-  else if (p.status === 'stayed') hint = 'Banked';
-  else if (!nums.length) hint = 'Must hit';
-  else if (nums.length === 6) hint = 'One more!';
-  else hint = `${7 - nums.length} to FLIP 7`;
-
   return `
-  <article class="${classes}" data-player-id="${esc(p.id)}" ${targetable ? `data-action="choose-target" data-target-label="${esc(targetLabel)}" role="button" tabindex="0"` : ''}>
-    ${isTurn ? '<span class="turn-flag">TURN</span>' : ''}
+  <article class="${classes}" data-player-id="${esc(p.id)}" ${targetable ? `data-action="choose-target" aria-label="${esc(`${targetLabel}: ${p.name}`)}" role="button" tabindex="0"` : ''}>
     <div class="p-head">
       <span class="avatar" style="background:${avatarColor(p.id)}">${esc(initials(p.name))}</span>
       <div class="p-name">
         <span class="name-text">${esc(p.name)}</span>
-        ${isMe ? '<span class="you-tag">YOU</span>' : ''}
-        ${p.isBot ? '<span class="bot-tag">BOT</span>' : ''}
+        ${isMe ? tagHtml('you-tag', 'user', 'You') : ''}
+        ${p.isBot ? tagHtml('bot-tag', 'bot', 'Bot') : ''}
         ${p.isHost ? `<span class="crown" title="Host">👑</span>` : ''}
       </div>
       <div class="p-head-right">
-        ${p.connected === false ? '<span class="away-tag">Away</span>' : ''}
-        <span class="status-pill ${st.cls}">${st.label}</span>
+        ${p.connected === false ? tagHtml('away-tag', 'offline', 'Away') : ''}
+        ${isTurn && p.status === 'active' ? tagHtml('status-pill turn', 'play', 'Playing now') : ''}
+        ${st.icon ? tagHtml(`status-pill ${st.cls}`, st.icon, st.label) : `<span class="sr-only">${st.label}</span>`}
       </div>
     </div>
 
     <div class="p-body">
       <div class="score-box">
         <div class="total-score">
-          <span>${p.totalScore}<small>Total</small></span>
+          <span class="sr-only">Total</span><span class="total-num">${p.totalScore}</span>
           <div class="progress-bar" title="${p.totalScore} / ${state.targetScore}" style="--progress:${((p.totalScore / state.targetScore) * 100).toFixed(1)}%">
             <i></i>
           </div>
         </div>
-        <span class="round-chip ${lineClass}">${roundText}</span>
+        <span class="round-chip ${lineClass}" title="This round">${roundText}</span>
       </div>
       <div class="cards-zone">
         <div class="mods-row">${others.map(extraCardHtml).join('')}</div>
         <div class="num-row">
           ${
             nums.length
-              ? nums.map((c) => cardHtml(c)).join('')
-              : `<span class="empty-line">${
-                  p.status === 'busted'
-                    ? 'No live cards'
-                    : state.phase === 'setup' && !p.cards.length
-                      ? 'Waiting for first card'
-                      : 'No numbers yet'
-                }</span>`
+              ? nums.map((c) => cardHtml(c, dup !== undefined && c.value === dup ? 'dup' : '')).join('')
+              : '<span class="card-slot" aria-hidden="true"></span>'
           }
         </div>
       </div>
     </div>
 
-    ${p.status === 'busted' ? '<span class="bust-stamp">BUST</span>' : ''}
-    ${p.flip7 ? '<span class="flip7-stamp">FLIP 7 · +15</span>' : ''}
+    ${p.status === 'busted' ? `<span class="bust-stamp">${icon('bust')}</span>` : ''}
+    ${p.flip7 ? `<span class="flip7-stamp"><b>7</b>${icon('star')}<b>+15</b></span>` : ''}
+
+    ${isWinner ? `<span class="win-badge">${icon('trophy')}</span>` : ''}
+    ${isTied ? `<span class="win-badge tied">${icon('scales')}</span>` : ''}
+    ${targetable ? `<span class="target-badge" aria-hidden="true">${cardHtml({ kind: 'action', value: pending.action })}${icon('tap')}</span>` : ''}
 
     <div class="p-foot">
       <div class="dots" title="${nums.length} of 7 number cards">
         ${Array.from({ length: 7 }, (_, i) => `<span class="dot ${i < nums.length ? 'on' : ''} ${p.flip7 ? 'gold' : ''}"></span>`).join('')}
-        <span class="dots-label">${nums.length}/7</span>
+        <span class="sr-only">${nums.length} of 7 number cards</span>
       </div>
-      <span class="muted" style="font-size:10px;font-weight:900">${hint}</span>
     </div>
   </article>`;
 }
 
-function statusFor(p) {
-  if (p.flip7) return { cls: 'flip7', label: 'Flip 7!' };
-  if (!view && (state.phase === 'roundEnd' || state.phase === 'gameEnd') && p.status === 'active') {
-    return { cls: 'stayed', label: 'Scored' };
-  }
-  return { cls: p.status, label: STATUS_LABEL[p.status] || p.status };
+// An icon with its meaning kept for screen readers and mouse hover.
+function tagHtml(cls, iconName, label) {
+  return `<span class="${cls}" title="${esc(label)}">${icon(iconName, 'icon icon-sm')}<span class="sr-only">${esc(label)}</span></span>`;
 }
+
+const STATUS_ICON = { stayed: 'hand', frozen: 'snow', busted: 'bust' };
+
+function statusFor(p) {
+  if (p.flip7) return { cls: 'flip7', label: 'Flip 7!', icon: 'star' };
+  if (!view && (state.phase === 'roundEnd' || state.phase === 'gameEnd') && p.status === 'active') {
+    return { cls: 'stayed', label: 'Scored', icon: 'check' };
+  }
+  return { cls: p.status, label: STATUS_LABEL[p.status] || p.status, icon: STATUS_ICON[p.status] };
+}
+
+function tiedPlayers() {
+  if (state.phase !== 'roundEnd' || !state.tieBreak) return [];
+  const top = Math.max(...state.players.map((p) => p.totalScore));
+  return state.players.filter((p) => p.totalScore === top);
+}
+
+function bigAvatarHtml(p) {
+  return `<span class="avatar big" style="background:${avatarColor(p.id)}" aria-hidden="true">${esc(initials(p.name))}</span>`;
+}
+
+// Time left before an absent player is played automatically.
+function autoRingHtml() {
+  return `<span class="auto-ring" data-auto-at="${state.autoActionAt}" title="Plays automatically" style="--left:${autoFraction()}">
+    ${icon('offline', 'icon icon-sm')}<b>${autoSeconds()}</b></span>`;
+}
+
+function autoFraction() {
+  return Math.min(1, Math.max(0, (state.autoActionAt - Date.now()) / (state.autoActionTotal || 1))).toFixed(3);
+}
+
+// The three cards of a Flip Three; each one is ticked off as it lands.
+function flipThreePipsHtml() {
+  if (!flipThreeRun) return '';
+  const done = 3 - flipThreeRun.left;
+  return `<div class="f3-pips">
+    <span class="sr-only">${flipThreeRun.left} of 3 flips left</span>
+    ${[0, 1, 2].map((i) => `<span class="f3-pip ${i < done ? 'done' : i === done ? 'next' : ''}" aria-hidden="true">${i < done ? icon('check') : ''}</span>`).join('')}
+  </div>`;
+}
+
+const THINKING = '<span class="thinking" aria-hidden="true"><i></i><i></i><i></i></span>';
 
 function turnPanelHtml() {
   if (view?.clearing) {
     return `
     <div class="turn-panel">
-      <div class="turn-main">
-        <div class="turn-kicker"><span class="dot-live"></span> New round</div>
-        <h2 class="turn-title">Clearing the table…</h2>
-        <p class="turn-sub">Last round's cards are heading to the discard pile.</p>
+      <div class="turn-main turn-scene">
+        <span class="sr-only">New round. Clearing the table.</span>
+        <span class="scene-icon">${icon('shuffle')}</span>
       </div>
-      <div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> Shuffling…</span></div>
     </div>`;
   }
   if (fxActive()) {
     // Keep the next turn (or a special-card prompt) off screen until every
     // queued draw has landed. This is what makes Flip Three read as three
     // separate draws instead of one instant update.
+    const who = playerById(view?.focusId);
     return `
     <div class="turn-panel">
-      <div class="turn-main">
-        <div class="turn-kicker"><span class="dot-live"></span> Flipping</div>
-        <h2 class="turn-title">Drawing…</h2>
-        <p class="turn-sub">Cards are landing — play resumes when the table settles.</p>
+      <div class="turn-main turn-scene">
+        <span class="sr-only">${who ? `${esc(who.name)} is playing` : 'Drawing cards'}</span>
+        ${who ? `${bigAvatarHtml(who)}<span class="turn-name" aria-hidden="true">${esc(who.name)}</span>` : `<span class="scene-icon">${icon('cards')}</span>`}
       </div>
-      <div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> Drawing…</span></div>
+      ${flipThreePipsHtml()}
     </div>`;
   }
   const pending = state.pending;
   if (pending) {
     const actor = playerById(pending.actorId);
     const mine = pending.actorId === me?.playerId;
-    const actorBot = !!actor?.isBot;
     const meta = ACTION_META[pending.action] || ACTION_META.freeze;
-    const isGive = pending.type === 'sc-give';
-    const title = mine ? 'Pick a player' : `${actor?.name || 'Player'} is choosing`;
-    const pickHint = isGive
-      ? 'Tap a highlighted player to hand over the extra Second Chance.'
-      : meta.pick || `Tap a highlighted player to ${meta.verb} them.`;
-    const sub = mine
-      ? pickHint
-      : actorBot
-        ? 'The bot is picking a target…'
-        : isGive
-          ? `Who gets the extra Second Chance?`
-          : `Who gets the ${meta.label}?`;
     const autoForActor = state.autoActionFor && state.autoActionFor === pending.actorId;
     return `
-    <div class="turn-panel pending">
-      <div class="pending-card">${cardHtml(pending.card)}</div>
-      <div class="turn-main">
-        <div class="pending-badge">${esc(meta.label)}</div>
-        <h2 class="turn-title">${esc(title)}</h2>
-        <p class="turn-sub">${esc(sub)}</p>
-        ${mine ? '<span class="target-hint">↓ Tap a player below</span>' : ''}
-        ${
-          autoForActor
-            ? `<span class="auto-note" data-auto-at="${state.autoActionAt}">Auto-play in ${autoSeconds()}s</span>`
-            : ''
-        }
+    <div class="turn-panel pending ${mine ? 'mine' : ''}">
+      <div class="turn-main turn-scene">
+        <span class="sr-only">${mine ? `Pick a player for ${esc(meta.label)}` : `${esc(actor?.name || 'Player')} is choosing who gets ${esc(meta.label)}`}</span>
+        ${actor ? bigAvatarHtml(actor) : ''}
+        ${mine ? '' : `<span class="turn-name" aria-hidden="true">${esc(actor?.name || '')}</span>`}
+        <div class="pending-card">${cardHtml(pending.card)}</div>
+        ${mine ? `<span class="point-down">${icon('arrow')}</span>` : `<span class="scene-arrow">${icon('arrow')}</span>${THINKING}`}
       </div>
+      ${flipThreePipsHtml()}
+      ${autoForActor ? autoRingHtml() : ''}
     </div>`;
   }
 
   if (state.phase === 'setup') {
     return `
     <div class="turn-panel">
-      <div class="turn-main">
-        <div class="turn-kicker"><span class="dot-live"></span> Setting the table</div>
-        <h2 class="turn-title">Dealing the first cards…</h2>
-        <p class="turn-sub">Action cards are resolved as they appear. The first turn starts right after.</p>
+      <div class="turn-main turn-scene">
+        <span class="sr-only">Dealing the first cards</span>
+        <span class="scene-icon">${icon('cards')}</span>
       </div>
-      <div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> Dealing…</span></div>
     </div>`;
   }
 
   if (state.phase === 'roundEnd' || state.phase === 'gameEnd') {
-    const isGameEnd = state.phase === 'gameEnd';
-    const winner = isGameEnd ? playerById(state.winners?.[0]) : null;
-    const sub = isGameEnd
-      ? `${esc(winner?.name || 'The winner')} takes the game with ${winner?.totalScore || 0} points.`
-      : state.tieBreak
-        ? 'The top score is tied at the target — play another round to break it.'
-        : state.lastEvent?.type === 'roundEnd' && state.lastEvent.reason === 'flip7'
-          ? 'A FLIP 7 ended the round on the spot. Everyone keeps what they banked.'
-          : 'All players are banked or busted. Here is the damage.';
+    const winner = state.phase === 'gameEnd' ? playerById(state.winners?.[0]) : null;
+    const tied = tiedPlayers();
+    let scene;
+    if (winner) {
+      scene = `<span class="sr-only">${esc(winner.name)} wins with ${winner.totalScore} points</span>
+        <span class="scene-icon gold">${icon('trophy')}</span>${bigAvatarHtml(winner)}
+        <span class="turn-name" aria-hidden="true">${esc(winner.name)}</span>
+        <span class="turn-points" aria-hidden="true">${winner.totalScore}</span>`;
+    } else if (tied.length) {
+      scene = `<span class="sr-only">Tied at the top: ${tied.map((p) => esc(p.name)).join(', ')}. Another round decides it.</span>
+        <span class="scene-icon gold tilt">${icon('scales')}</span>
+        ${tied.slice(0, 4).map(bigAvatarHtml).join('<span class="equals" aria-hidden="true">=</span>')}`;
+    } else {
+      const flip7 = state.players.some((p) => p.flip7);
+      scene = `<span class="sr-only">Round ${state.round} is over</span>
+        <span class="scene-icon ${flip7 ? 'gold' : ''}">${icon(flip7 ? 'star' : 'refresh')}</span>
+        <span class="turn-points" aria-hidden="true">${state.round}</span>
+        <span class="scene-icon ok">${icon('check')}</span>`;
+    }
     return `
     <div class="turn-panel">
-      <div class="turn-main">
-        <div class="turn-kicker"><span class="dot-live"></span> ${
-          isGameEnd ? 'Game over' : 'Round complete'
-        } · target ${state.targetScore}</div>
-        <h2 class="turn-title">${
-          isGameEnd ? `${esc(winner?.name || 'The winner')} wins!` : state.tieBreak ? 'Tied at the top!' : 'Round counted.'
-        }</h2>
-        <p class="turn-sub">${sub}</p>
-      </div>
+      <div class="turn-main turn-scene">${scene}</div>
       <div class="results-actions">${resultsActionsHtml()}</div>
     </div>`;
   }
 
   const cur = playerById(state.turnId);
   const mine = state.turnId === me?.playerId;
-  const botTurn = !!cur?.isBot;
-  const nums = cur ? cur.cards.filter((c) => c.kind === 'number').length : 0;
   const pts = cur?.roundScore || 0;
-  const autoMine = state.autoActionFor && state.autoActionFor === state.turnId;
-
-  let title = 'Waiting…';
-  let sub = 'The table is getting ready.';
-  if (cur) {
-    title = mine ? 'Your turn' : `${cur.name}'s turn`;
-    if (mine) {
-      if (!cur.cards.length) sub = 'Flip your first card — play then passes to the next player.';
-      else if (nums === 6)
-        sub = `One more unique number and you FLIP 7. Or stay and bank <b>${pts} pts</b>.`;
-      else sub = `Flip one card and pass, or stay to bank <b>${pts} pts</b>.`;
-    } else {
-      sub = `${esc(cur.name)} has <b>${pts} pts</b> on the line. ${
-        nums === 6 ? 'One card from a FLIP 7!' : 'One flip, then play passes.'
-      }`;
-    }
-  }
+  const auto = state.autoActionFor && state.autoActionFor === state.turnId;
 
   return `
-  <div class="turn-panel">
-    <div class="turn-main">
-      <div class="turn-kicker"><span class="dot-live"></span> ${mine ? 'Your move' : botTurn ? 'Bot turn' : 'In play'}</div>
-      <h2 class="turn-title">${mine ? `Your turn${cur ? `<span class="accent"> · ${pts} pts</span>` : ''}` : esc(title)}</h2>
-      <p class="turn-sub">${sub}</p>
-      ${autoMine ? `<span class="auto-note" data-auto-at="${state.autoActionAt}">Auto-play in ${autoSeconds()}s</span>` : ''}
+  <div class="turn-panel ${mine ? 'mine' : ''}">
+    <div class="turn-main turn-scene">
+      <span class="sr-only">${mine ? 'Your turn' : cur ? `${esc(cur.name)}'s turn` : 'Waiting'}, ${pts} points this round</span>
+      ${cur ? bigAvatarHtml(cur) : ''}
+      <span class="turn-name" aria-hidden="true">${esc(cur?.name || '')}</span>
+      <span class="turn-points" aria-hidden="true">+${pts}</span>
     </div>
+    ${auto ? autoRingHtml() : ''}
     ${
       mine
         ? `<div class="turn-actions">
-            <button class="action-btn hit" data-action="hit" ${canHit() ? '' : 'disabled'}>HIT<small>H · draw</small></button>
-            <button class="action-btn stay" data-action="stay" ${canStay() ? '' : 'disabled'}>STAY<small>B · bank</small></button>
+            <button class="action-btn hit" data-action="hit" aria-label="Hit: draw a card" title="Hit (H)" ${canHit() ? '' : 'disabled'}>${icon('hit')}</button>
+            <button class="action-btn stay" data-action="stay" aria-label="Stay: bank your points" title="Stay (B)" ${canStay() ? '' : 'disabled'}>${icon('hand')}</button>
           </div>`
-        : `<div class="turn-actions waiting"><span class="waiting-pill"><span class="spin"></span> ${
-            botTurn ? `${esc(cur.name)} is thinking…` : `Waiting for ${esc(cur?.name || 'the table')}`
-          }</span></div>`
+        : THINKING
     }
   </div>`;
 }
@@ -1323,6 +1335,21 @@ function rulesBody() {
   <div class="card-legend">
     <div class="legend-item"><b>94 cards</b>79 numbers (0–12, more copies of high values), 6 score modifiers, 9 action cards.</div>
     <div class="legend-item"><b>Number cards</b>0 ×1 · 1 ×1 · 2 ×2 · 3 ×3 … 12 ×12. The 0 counts as a number for Flip 7.</div>
+    <div class="legend-item"><b>Table icons</b>
+      <div class="legend-icons">${[
+        ['hit', 'Hit'],
+        ['hand', 'Stay, or stayed'],
+        ['play', 'Playing now'],
+        ['snow', 'Frozen'],
+        ['bust', 'Busted'],
+        ['star', 'Flip 7'],
+        ['scales', 'Tied, one more round'],
+        ['offline', 'Away, plays automatically'],
+        ['hourglass', 'Waiting for the host'],
+      ]
+        .map(([name, label]) => `<span>${icon(name)}${label}</span>`)
+        .join('')}</div>
+    </div>
     <div class="legend-item"><b>Action cards</b>
       <div class="legend-cards">${['freeze', 'flipThree', 'secondChance']
         .map((value) => `<span>${cardHtml({ kind: 'action', value }, 'mod-mini')}${ACTION_META[value].label} ×3</span>`)
@@ -1347,18 +1374,16 @@ function resultsActionsHtml() {
   if (!state) return '';
   const isHost = state.hostId === me?.playerId;
   if (!isHost) {
-    return `<span class="results-wait">${
-      state.phase === 'gameEnd'
-        ? 'Waiting for the host to start a rematch…'
-        : 'Waiting for the host to start the next round…'
-    }</span>`;
+    const host = playerById(state.hostId);
+    return `<span class="results-wait"><span class="sr-only">Waiting for the host</span>${icon('hourglass')}${host ? bigAvatarHtml(host) : ''}</span>`;
   }
   if (state.phase === 'gameEnd') {
     return `
-      <button class="btn btn-primary" data-action="play-again" ${ui.busy ? 'disabled' : ''}>${icon('refresh', 'icon icon-sm')} Play again<small class="kbd-hint">Space</small></button>
-      <button class="btn btn-sm" data-action="to-lobby" ${ui.busy ? 'disabled' : ''}>Lobby</button>`;
+      <button class="btn btn-primary btn-lg" data-action="play-again" aria-label="Play again" title="Play again (Space)" ${ui.busy ? 'disabled' : ''}>${icon('refresh')}</button>
+      <button class="btn btn-lg" data-action="to-lobby" aria-label="Back to the lobby" title="Back to the lobby" ${ui.busy ? 'disabled' : ''}>${icon('users')}</button>`;
   }
-  return `<button class="btn btn-primary" data-action="next-round" ${ui.busy ? 'disabled' : ''}>${state.tieBreak ? 'Sudden-death round' : 'Next round'} ${icon('arrow', 'icon icon-sm')}<small class="kbd-hint">Space</small></button>`;
+  const label = state.tieBreak ? 'Sudden-death round' : 'Next round';
+  return `<button class="btn btn-primary btn-lg" data-action="next-round" aria-label="${label}" title="${label} (Space)" ${ui.busy ? 'disabled' : ''}>${icon('arrow')}</button>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -1375,6 +1400,21 @@ const flyingCardIds = new Set();
 // each event changes it, so nothing appears before its own animation. Null when
 // the table simply shows `state`.
 let view = null;
+// The Flip Three being played, { playerId, left }. It outlives a view because a
+// drawn Second Chance can pause it to ask who gets the card.
+let flipThreeRun = null;
+
+function trackFlipThree(ev) {
+  if (ev.type === 'flipThree') {
+    flipThreeRun = { playerId: ev.playerId, left: 3 };
+    return;
+  }
+  if (!flipThreeRun) return;
+  // The last tick stays up until something else happens.
+  if (flipThreeRun.left === 0 && ev.type !== 'secondChance' && ev.type !== 'defer') flipThreeRun = null;
+  else if (ev.type === 'draw' && ev.playerId === flipThreeRun.playerId) flipThreeRun.left -= 1;
+  else if (['bust', 'freeze', 'flip7', 'roundEnd', 'clearTable'].includes(ev.type)) flipThreeRun = null;
+}
 
 function fxActive() {
   return fxDraining || fxQueue.length > 0 || stateQueue.length > 0;
@@ -1428,6 +1468,7 @@ function takeFromView(cardId) {
 function applyEventToView(ev) {
   if (!view) return;
   view.clearing = ev.type === 'clearTable';
+  view.focusId = ev.playerId || null;
   const p = view.players.find((x) => x.id === ev.playerId);
   if (!p) return;
   if (ev.card && ['draw', 'freeze', 'flipThree', 'secondChanceGive'].includes(ev.type)) {
@@ -1470,6 +1511,7 @@ function resetFx() {
   fxQueue = [];
   stateQueue = [];
   view = null;
+  flipThreeRun = null;
   flyingCardIds.clear();
   document.querySelectorAll('#fx-layer .fly-card').forEach((el) => el.remove());
 }
@@ -1711,8 +1753,48 @@ function frostOverlay(node, hold = 1100) {
   setTimeout(() => el.remove(), hold);
 }
 
+// A hand lands on the panel of a player who stays.
+function stampHand(node) {
+  if (!node || prefersReducedMotion()) return;
+  const el = document.createElement('div');
+  el.className = 'fx-overlay fx-hand';
+  el.innerHTML = icon('hand');
+  node.appendChild(el);
+  setTimeout(() => el.remove(), 900);
+}
+
+// Pour every player's round points into their total. Returns how long it takes.
+function countUpTotals() {
+  if (!view || prefersReducedMotion()) return 0;
+  const shown = view;
+  const rows = shown.players
+    .map((p) => ({ p, from: p.totalScore, to: playerById(p.id)?.totalScore ?? p.totalScore }))
+    .filter((r) => r.to !== r.from);
+  if (!rows.length) return 0;
+  const dur = 900;
+  const start = performance.now();
+  for (const { p } of rows) playerNode(p.id)?.querySelector('.round-chip')?.classList.add('pouring');
+  const step = (now) => {
+    if (view !== shown) return; // the table has moved on
+    const t = Math.min(1, Math.max(0, (now - start) / dur));
+    for (const { p, from, to } of rows) {
+      p.totalScore = Math.round(from + (to - from) * t);
+      const node = playerNode(p.id);
+      const num = node?.querySelector('.total-num');
+      if (num) num.textContent = p.totalScore;
+      node
+        ?.querySelector('.progress-bar')
+        ?.style.setProperty('--progress', `${((p.totalScore / state.targetScore) * 100).toFixed(1)}%`);
+    }
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  return dur + 250;
+}
+
 function showEventFx(ev) {
   if (!ev) return 0;
+  trackFlipThree(ev);
   if (ev.type === 'clearTable') {
     applyEventToView(ev);
     render();
@@ -1774,7 +1856,7 @@ function showEventFx(ev) {
       node.classList.add('fx-flipthree');
       setTimeout(() => node.classList.remove('fx-flipthree'), 1050);
     }
-    glyphFloat(node, '🔄', 3);
+    glyphFloat(node, '🎴', 3);
     playSound('flipThree');
     return 700;
   }
@@ -1785,7 +1867,7 @@ function showEventFx(ev) {
     if (discard) usedCards.forEach((item, i) => flyCardToDiscard(item, discard, i));
     ringPulse(node, 'gold');
     setTimeout(() => ringPulse(node, 'green'), 160);
-    glyphFloat(node, '🍀', 5);
+    glyphFloat(node, '❤️', 5);
     playSound('secondChance');
     setTimeout(() => node?.classList.remove('fx-save'), 1050);
     return 950;
@@ -1793,7 +1875,7 @@ function showEventFx(ev) {
   if (ev.type === 'secondChanceGive') {
     node?.classList.add('fx-save');
     ringPulse(node, 'green');
-    glyphFloat(node, '🍀', 4);
+    glyphFloat(node, '❤️', 4);
     playSound('secondChance');
     setTimeout(() => node?.classList.remove('fx-save'), 900);
     return 900;
@@ -1805,11 +1887,13 @@ function showEventFx(ev) {
   }
   if (ev.type === 'stay') {
     playSound('stay');
-    return 0;
+    stampHand(node);
+    ringPulse(node, 'green');
+    return 700;
   }
   if (ev.type === 'roundEnd') {
     playSound('roundEnd');
-    return 0;
+    return countUpTotals();
   }
   return 0;
 }
@@ -2174,7 +2258,9 @@ setInterval(() => {
     const at = Number(el.dataset.autoAt);
     if (!Number.isFinite(at)) return;
     const sec = Math.max(0, Math.ceil((at - Date.now()) / 1000));
-    el.textContent = `Auto-play in ${sec}s`;
+    const num = el.querySelector('b');
+    if (num) num.textContent = sec;
+    if (state?.autoActionAt === at) el.style.setProperty('--left', autoFraction());
   });
 }, 500);
 
