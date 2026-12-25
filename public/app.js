@@ -87,7 +87,6 @@ const ICONS = {
   cards: '<rect x="3" y="5" width="11" height="15" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v12"/><path d="M7 10h3M8.5 8.5v3M15 9h1M15 16h1"/>',
   // Table icons: these stand in for words, so each is also explained in the rules.
   hit: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M12 8.5v7M8.5 12h7"/>',
-  hand: '<path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
   tap: '<path d="M18 11v-1a2 2 0 0 0-4 0"/><path d="M14 10V9a2 2 0 0 0-4 0v1"/><path d="M10 9.5V4a2 2 0 0 0-4 0v10"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
   snow: '<path d="M12 2v20M3.34 7l17.32 10M20.66 7 3.34 17"/><path d="m9 3.5 3 3 3-3M9 20.5l3-3 3 3"/>',
   bust: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="m14 2.5-3.5 6 4 3-4.5 5 2 5"/>',
@@ -1069,7 +1068,7 @@ function tagHtml(cls, iconName, label) {
   return `<span class="${cls}" title="${esc(label)}">${icon(iconName, 'icon icon-sm')}<span class="sr-only">${esc(label)}</span></span>`;
 }
 
-const STATUS_ICON = { stayed: 'hand', frozen: 'snow', busted: 'bust' };
+const STATUS_ICON = { stayed: 'check', frozen: 'snow', busted: 'bust' };
 
 function statusFor(p) {
   if (p.flip7) return { cls: 'flip7', label: 'Flip 7!', icon: 'star' };
@@ -1210,7 +1209,7 @@ function turnPanelHtml() {
       mine
         ? `<div class="turn-actions">
             <button class="action-btn hit" data-action="hit" aria-label="Hit: draw a card" title="Hit (H)" ${canHit() ? '' : 'disabled'}>${icon('hit')}<kbd class="kbd-hint" aria-hidden="true">H</kbd></button>
-            <button class="action-btn stay" data-action="stay" aria-label="Stay: bank your points" title="Stay (B)" ${canStay() ? '' : 'disabled'}>${icon('hand')}<kbd class="kbd-hint" aria-hidden="true">B</kbd></button>
+            <button class="action-btn stay" data-action="stay" aria-label="Stay: bank your points" title="Stay (B)" ${canStay() ? '' : 'disabled'}><kbd class="kbd-hint" aria-hidden="true">B</kbd></button>
           </div>`
         : THINKING
     }
@@ -1336,9 +1335,11 @@ function rulesBody() {
     <div class="legend-item"><b>94 cards</b>79 numbers (0–12, more copies of high values), 6 score modifiers, 9 action cards.</div>
     <div class="legend-item"><b>Number cards</b>0 ×1 · 1 ×1 · 2 ×2 · 3 ×3 … 12 ×12. The 0 counts as a number for Flip 7.</div>
     <div class="legend-item"><b>Table icons</b>
-      <div class="legend-icons">${[
-        ['hit', 'Hit'],
-        ['hand', 'Stay, or stayed'],
+      <div class="legend-icons">
+        <span><i class="legend-btn hit">${icon('hit')}</i>Hit</span>
+        <span><i class="legend-btn stay"></i>Stay</span>
+        ${[
+        ['check', 'Stayed or scored'],
         ['play', 'Playing now'],
         ['snow', 'Frozen'],
         ['bust', 'Busted'],
@@ -1753,12 +1754,12 @@ function frostOverlay(node, hold = 1100) {
   setTimeout(() => el.remove(), hold);
 }
 
-// A hand lands on the panel of a player who stays.
-function stampHand(node) {
+// A check mark lands on the panel of a player who stays.
+function stampStay(node) {
   if (!node || prefersReducedMotion()) return;
   const el = document.createElement('div');
-  el.className = 'fx-overlay fx-hand';
-  el.innerHTML = icon('hand');
+  el.className = 'fx-overlay fx-stay';
+  el.innerHTML = icon('check');
   node.appendChild(el);
   setTimeout(() => el.remove(), 900);
 }
@@ -1887,7 +1888,7 @@ function showEventFx(ev) {
   }
   if (ev.type === 'stay') {
     playSound('stay');
-    stampHand(node);
+    stampStay(node);
     ringPulse(node, 'green');
     return 700;
   }
