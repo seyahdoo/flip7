@@ -1209,8 +1209,8 @@ function turnPanelHtml() {
     ${
       mine
         ? `<div class="turn-actions">
-            <button class="action-btn hit" data-action="hit" aria-label="Hit: draw a card" title="Hit (H)" ${canHit() ? '' : 'disabled'}>${icon('hit')}</button>
-            <button class="action-btn stay" data-action="stay" aria-label="Stay: bank your points" title="Stay (B)" ${canStay() ? '' : 'disabled'}>${icon('hand')}</button>
+            <button class="action-btn hit" data-action="hit" aria-label="Hit: draw a card" title="Hit (H)" ${canHit() ? '' : 'disabled'}>${icon('hit')}<kbd class="kbd-hint" aria-hidden="true">H</kbd></button>
+            <button class="action-btn stay" data-action="stay" aria-label="Stay: bank your points" title="Stay (B)" ${canStay() ? '' : 'disabled'}>${icon('hand')}<kbd class="kbd-hint" aria-hidden="true">B</kbd></button>
           </div>`
         : THINKING
     }
@@ -1379,11 +1379,11 @@ function resultsActionsHtml() {
   }
   if (state.phase === 'gameEnd') {
     return `
-      <button class="btn btn-primary btn-lg" data-action="play-again" aria-label="Play again" title="Play again (Space)" ${ui.busy ? 'disabled' : ''}>${icon('refresh')}</button>
+      <button class="btn btn-primary btn-lg" data-action="play-again" aria-label="Play again" title="Play again (Space)" ${ui.busy ? 'disabled' : ''}>${icon('refresh')}<kbd class="kbd-hint" aria-hidden="true">Space</kbd></button>
       <button class="btn btn-lg" data-action="to-lobby" aria-label="Back to the lobby" title="Back to the lobby" ${ui.busy ? 'disabled' : ''}>${icon('users')}</button>`;
   }
   const label = state.tieBreak ? 'Sudden-death round' : 'Next round';
-  return `<button class="btn btn-primary btn-lg" data-action="next-round" aria-label="${label}" title="${label} (Space)" ${ui.busy ? 'disabled' : ''}>${icon('arrow')}</button>`;
+  return `<button class="btn btn-primary btn-lg" data-action="next-round" aria-label="${label}" title="${label} (Space)" ${ui.busy ? 'disabled' : ''}>${icon('arrow')}<kbd class="kbd-hint" aria-hidden="true">Space</kbd></button>`;
 }
 
 // ---------------------------------------------------------------------------
