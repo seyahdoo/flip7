@@ -3034,28 +3034,6 @@ body.shake .app {
     border-color: var(--yellow);
   }
 }
-/* Same panel height with and without the buttons, so the table doesn't jump */
-.action-btn {
-  padding-top: 8px;
-  padding-bottom: 8px;
-}
-/* Keyboard shortcuts, shown only where there is likely to be a keyboard */
-.kbd-hint {
-  padding: 2px 7px;
-  border: 1.5px solid currentColor;
-  border-bottom-width: 3px;
-  border-radius: 5px;
-  font-family: var(--body);
-  font-size: 11px;
-  font-weight: 900;
-  line-height: 1.1;
-  opacity: 0.8;
-}
-@media (hover: none) {
-  .kbd-hint {
-    display: none;
-  }
-}
 .results-wait {
   display: inline-flex;
   align-items: center;
