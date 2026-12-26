@@ -99,7 +99,7 @@ with only bots is cleaned up.
 
 - **Turns (house rule):** each player flips at most **one card per turn**; once it resolves,
   play passes to the next active player. Choose **Stop** instead to bank your line and sit
-  out the rest of the round. You need at least one number card before you can stop.
+  out the rest of the round. You can stop on any of your turns.
 - **94-card deck:** 79 number cards (one `0`, one `1`, two `2`s, three `3`s, … twelve `12`s),
   six score modifiers (`+2`, `+4`, `+6`, `+8`, `+10`, `×2`), and nine action cards
   (Freeze ×3, Flip Three ×3, Second Chance ×3).

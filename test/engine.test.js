@@ -150,23 +150,21 @@ test('one flip per turn passes play to the next active player', () => {
   assert.equal(g.currentPlayer().id, 'p1'); // p1 comes around again
 });
 
-test('a player needs at least one number card to stay', () => {
+test('a player can stay without a number card and keeps the modifier points', () => {
   const g = newGame({
     drawOrder: [
       makeCard('modifier', 4), // p0 setup: no number
       makeCard('number', 3), // p1 setup
-      makeCard('number', 5), // p0 flip
     ],
   });
   g.turnIndex = 0;
   assert.equal(g.playerById('p0').cards.length, 1);
-  const blocked = g.stay('p0');
-  assert.equal(blocked.ok, false);
-  assert.match(blocked.error, /number card/i);
-  assert.equal(g.hit('p0').ok, true);
-  assert.equal(g.playerById('p0').cards.filter((c) => c.kind === 'number').length, 1);
-  g.turnIndex = 0; // one flip passed play; put p0 back on turn
   assert.equal(g.stay('p0').ok, true);
+  assert.equal(g.playerById('p0').status, 'stayed');
+  assert.equal(g.currentPlayer().id, 'p1');
+  g.stay('p1');
+  assert.equal(g.phase, 'roundEnd');
+  assert.equal(g.playerById('p0').totalScore, 4);
 });
 
 test('freeze banks a target and skips them', () => {
