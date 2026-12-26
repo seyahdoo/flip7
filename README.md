@@ -78,6 +78,19 @@ traffic. Waking up takes about a minute.
 
 Keyboard shortcuts in game: **H** to draw, **B** (or **S**) to stop and bank, **Space** to start the next round (host).
 
+### Find a game
+
+**Find a game** on the home page puts you in a waiting room with other people who pressed it,
+up to 6. These rooms have no host:
+
+- The game starts 15 seconds after the second player joins, or 3 seconds after the room is full.
+- Waiting alone, you can start right away against 3 bots.
+- Each turn has 30 seconds, then the server plays it. After two missed turns in a row a player
+  gets 5 seconds, until they play again. Someone who leaves is played at once.
+- The next round starts after 12 seconds. The game is always to 200 points.
+
+Private rooms are never matched. Friends can still join a waiting room with its code.
+
 ### Bots
 
 Bots are normal seats owned by the server, marked with a **BOT** badge. They take their
