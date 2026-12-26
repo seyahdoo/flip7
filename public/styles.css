@@ -745,7 +745,8 @@ a {
 .game {
   width: min(1420px, 100%);
   margin: 0 auto;
-  padding: 0 clamp(10px, 2.4vw, 26px) 36px;
+  /* Always leaves room to scroll the last player clear of the draw or stop pop-up. */
+  padding: 0 clamp(10px, 2.4vw, 26px) calc(var(--ask-height) + 20px);
 }
 .gamebar {
   position: sticky;
@@ -973,36 +974,118 @@ a {
   position: relative;
   z-index: 1;
 }
-.turn-actions {
+
+/* Draw or stop: a pop-up over the bottom of the table, about 30% of the screen.
+   The table can still be scrolled behind it. */
+:root {
+  --ask-height: clamp(200px, 30vh, 340px);
+}
+@supports (height: 1dvh) {
+  :root {
+    --ask-height: clamp(200px, 30dvh, 340px);
+  }
+}
+.ask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  z-index: 60;
+  width: min(560px, calc(100% - 20px));
+  height: calc(var(--ask-height) - 10px);
+  margin: 0 auto;
+  padding: 14px 14px 18px;
+  border: 3px solid var(--ink);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: 0 6px 0 rgba(26, 23, 19, 0.3);
   display: flex;
-  gap: 9px;
-  flex: 0 0 auto;
-  position: relative;
-  z-index: 1;
+  flex-direction: column;
+  gap: 12px;
+  animation: askIn 0.24s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+@keyframes askIn {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+.ask h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 25px;
+  line-height: 1;
+  text-align: center;
+}
+.ask-actions {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+/* Everything but the bars and the player's own cards steps back. */
+.ask-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgba(24, 19, 14, 0.28);
+  pointer-events: none;
+  animation: fadeIn 0.18s ease;
+}
+.asking .player.is-me {
+  z-index: 21;
+}
+body:has(.ask) .toasts {
+  bottom: calc(var(--ask-height) + 16px + env(safe-area-inset-bottom));
 }
 .action-btn {
-  border: 2.5px solid var(--paper);
+  border: 2.5px solid var(--ink);
   border-radius: 15px;
-  padding: 14px 22px;
-  min-width: 105px;
+  padding: 0 6px;
+  min-width: 0;
   font-family: var(--display);
-  font-size: 26px;
   line-height: 1;
-  color: var(--ink);
-  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.38);
+  box-shadow: 0 5px 0 var(--ink);
   transition: transform 0.09s, box-shadow 0.09s, filter 0.15s;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 6px;
 }
-.action-btn small {
+.action-btn .icon {
+  width: 40px;
+  height: 40px;
+}
+.action-btn b {
+  font-size: 28px;
+  font-weight: 400;
+}
+.action-btn span {
   font-family: var(--body);
-  font-size: 9px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  opacity: 0.6;
+  font-size: 14px;
+  font-weight: 800;
+}
+@media (max-height: 740px) {
+  .ask {
+    gap: 9px;
+    padding-top: 11px;
+  }
+  .ask h2 {
+    font-size: 21px;
+  }
+  .action-btn {
+    gap: 4px;
+  }
+  .action-btn .icon {
+    width: 32px;
+    height: 32px;
+  }
+  .action-btn b {
+    font-size: 25px;
+  }
 }
 .action-btn.hit {
   background: var(--orange);
@@ -1014,19 +1097,14 @@ a {
 }
 .action-btn:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 7px 0 rgba(0, 0, 0, 0.38);
+  box-shadow: 0 7px 0 var(--ink);
 }
 .action-btn:active:not(:disabled) {
   transform: translateY(3px);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.38);
+  box-shadow: 0 1px 0 var(--ink);
 }
 .action-btn:disabled {
   opacity: 0.32;
-}
-.turn-actions.waiting {
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: center;
 }
 
 /* Pending action */
@@ -2716,6 +2794,10 @@ body.shake .app {
     margin-top: auto;
     background: linear-gradient(rgba(255, 248, 232, 0), var(--paper) 14px);
   }
+  /* The pop-up covers the bar, so dim the edge that shows below it. */
+  .asking .table-strip {
+    z-index: 19;
+  }
   .pile {
     min-height: 0;
     padding: 0 0 0 4px;
@@ -2742,19 +2824,6 @@ body.shake .app {
     gap: 10px;
     box-shadow: 0 4px 0 rgba(26, 23, 19, 0.2);
   }
-  .turn-actions {
-    gap: 6px;
-  }
-  .action-btn {
-    min-width: 74px;
-    padding: 11px 13px;
-    font-size: 21px;
-    border-radius: 12px;
-    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.38);
-  }
-  .action-btn small {
-    font-size: 7.5px;
-  }
   .pending-card {
     width: 40px;
     height: 56px;
@@ -2762,6 +2831,8 @@ body.shake .app {
   .players-grid {
     grid-template-columns: 1fr;
     gap: 11px;
+    /* The bar below covers the rest of the pop-up's height. */
+    margin-bottom: calc(var(--ask-height) - 96px);
   }
   .player {
     min-height: 170px;
@@ -3012,24 +3083,6 @@ body.shake .app {
 }
 .thinking i:nth-child(3) {
   animation-delay: 0.24s;
-}
-.action-btn .icon {
-  width: 44px;
-  height: 44px;
-}
-.action-btn {
-  position: relative;
-}
-.turn-panel.mine .action-btn:not(:disabled)::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.16);
-  box-shadow: 0 0 0 3px var(--yellow);
-  pointer-events: none;
-  opacity: 0;
-  animation: glowIn 1.4s ease-in-out infinite;
 }
 .results-wait {
   display: inline-flex;
@@ -3385,10 +3438,6 @@ body.shake .app {
     width: 38px;
     height: 38px;
   }
-  .action-btn .icon {
-    width: 34px;
-    height: 34px;
-  }
   .f3-pip {
     width: 25px;
     height: 35px;
@@ -3433,7 +3482,6 @@ body.shake .app {
   }
 }
 @media (max-width: 350px) {
-  .turn-panel.mine .turn-name,
   .turn-panel.pending .turn-name,
   .with-results .turn-name {
     display: none;

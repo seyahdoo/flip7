@@ -665,7 +665,7 @@ export class Game {
     if (!p || p.id !== playerId) return { ok: false, error: "It's not your turn." };
     if (!this.isActive(p)) return { ok: false, error: 'You are out this round.' };
     if (this.countNumbers(p) === 0) {
-      return { ok: false, error: 'Flip a number card before you can stay.' };
+      return { ok: false, error: 'Flip a number card before you can stop.' };
     }
     p.status = 'stayed';
     const line = computeLine(p.cards, p.flip7);

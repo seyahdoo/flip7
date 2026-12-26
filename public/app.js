@@ -47,7 +47,7 @@ const ACTION_META = {
 };
 const STATUS_LABEL = {
   get active() { return t('In play'); },
-  get stayed() { return t('Stayed'); },
+  get stayed() { return t('Stopped'); },
   get frozen() { return t('Frozen'); },
   get busted() { return t('Busted'); },
 };
@@ -170,6 +170,7 @@ const ui = {
   sound: localStorage.getItem('flip7.sound') !== '0',
   lastScreen: null,
   hasBooted: false,
+  asking: false,
 };
 
 // sessionStorage keeps each tab on its own seat; the localStorage copy lets a
@@ -742,6 +743,11 @@ function render() {
   } else {
     appEl.innerHTML = gameHtml();
   }
+  const asking = ui.screen === 'game' && canHit();
+  if (asking && !ui.asking) showOwnCards(prefersReducedMotion() ? 'instant' : 'smooth');
+  // Stop a scroll that is still going, or the drawn card would miss its place.
+  if (!asking && ui.asking) window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+  ui.asking = asking;
   const modalKey = ui.modal && `${lang}:${ui.modal}:${!!state && state.phase !== 'lobby'}`;
   if (modalKey !== ui.modalKey) {
     ui.modalKey = modalKey;
@@ -1000,7 +1006,7 @@ function lobbyHtml() {
 
 function gameHtml(patching = false) {
   return `
-  <div class="game">
+  <div class="game${canHit() ? ' asking' : ''}">
     <header class="gamebar">
       <div class="gamebar-logo">FLIP<span>7</span></div>
       <div class="gamebar-center">
@@ -1034,6 +1040,7 @@ function gameHtml(patching = false) {
     </section>
 
     ${tableFooterHtml()}
+    ${askHtml()}
   </div>`;
 }
 
@@ -1296,15 +1303,46 @@ function turnPanelHtml() {
       <span class="turn-name" aria-hidden="true">${esc(cur?.name || '')}</span>
     </div>
     ${auto ? autoRingHtml() : ''}
-    ${
-      mine
-        ? `<div class="turn-actions">
-            <button class="action-btn hit" data-action="hit" aria-label="${t('Hit: draw a card')}" title="${t('Hit (H)')}" ${canHit() ? '' : 'disabled'}>${icon('hit')}</button>
-            <button class="action-btn stay" data-action="stay" aria-label="${t('Stay: bank your points')}" title="${t('Stay (B)')}" ${canStay() ? '' : 'disabled'}>${icon('hand')}</button>
-          </div>`
-        : THINKING
-    }
+    ${mine ? '' : THINKING}
   </div>`;
+}
+
+// The draw or stop question. It is only there while the player can answer it.
+function askHtml() {
+  if (!canHit()) return '';
+  const stop = canStay();
+  const pts = playerById(me.playerId).roundScore || 0;
+  return `
+  <div class="ask-dim" aria-hidden="true"></div>
+  <section class="ask" role="group" aria-labelledby="ask-title">
+    <h2 id="ask-title">${t('Your turn')}</h2>
+    <div class="ask-actions">
+      <button class="action-btn hit" data-action="hit" title="${t('Draw')} (H)">
+        ${icon('hit')}<b>${t('Draw')}</b><span>${t('one more card')}</span>
+      </button>
+      <button class="action-btn stay" data-action="stay" title="${t('Stop')} (B)" ${stop ? '' : 'disabled'}>
+        ${icon('hand')}<b>${t('Stop')}</b><span>${stop ? t('keep {n}', { n: pts }) : t('needs a number card')}</span>
+      </button>
+    </div>
+  </section>`;
+}
+
+// Scroll the player's own cards into the part of the table that the bars and
+// the draw or stop question leave free.
+function showOwnCards(behavior) {
+  const ask = document.querySelector('.ask');
+  const panel = document.querySelector('.player.is-me');
+  if (!ask || !panel) return;
+  const gap = 10;
+  const strip = document.querySelector('.table-strip');
+  const stripTop = parseFloat(getComputedStyle(strip).top); // NaN unless it sticks to the top
+  const top = gap + (stripTop ? stripTop + strip.offsetHeight : document.querySelector('.gamebar').offsetHeight);
+  const bottom = ask.offsetTop - gap;
+  // On a very short screen the cards matter more than the rest of the panel.
+  const fits = panel.offsetHeight <= bottom - top;
+  const rect = (fits ? panel : panel.querySelector('.cards-zone')).getBoundingClientRect();
+  const move = rect.top < top ? rect.top - top : Math.min(rect.top - top, Math.max(0, rect.bottom - bottom));
+  if (Math.abs(move) > 1) window.scrollBy({ top: move, behavior });
 }
 
 function tableFooterHtml() {
@@ -1395,7 +1433,7 @@ function rulesBody() {
   <div class="rules-grid">
     <div class="rule">
       <span class="rule-num">1</span>
-      <div><h4>${t('Build a line of unique numbers')}</h4><p>${t('On your turn, <b>hit</b> to flip one card into your line — then play passes to the next player. <b>Stay</b> instead to bank your line and sit out. Draw a number you already have and you <b>bust</b> — scoring nothing for the round.')}</p></div>
+      <div><h4>${t('Build a line of unique numbers')}</h4><p>${t('On your turn, <b>draw</b> to flip one card into your line — then play passes to the next player. <b>Stop</b> instead to bank your line and sit out. Draw a number you already have and you <b>bust</b> — scoring nothing for the round.')}</p></div>
     </div>
     <div class="rule">
       <span class="rule-num">2</span>
@@ -1415,7 +1453,7 @@ function rulesBody() {
     </div>
     <div class="rule">
       <span class="rule-num">6</span>
-      <div><h4>${t('Score the round')}</h4><p>${t('Add your numbers, apply ×2, add the plus modifiers, then add +15 if you flipped seven. Busted players score <b>0</b>. Frozen and stayed players keep their points.')}</p></div>
+      <div><h4>${t('Score the round')}</h4><p>${t('Add your numbers, apply ×2, add the plus modifiers, then add +15 if you flipped seven. Busted players score <b>0</b>. Frozen and stopped players keep their points.')}</p></div>
     </div>
     <div class="rule">
       <span class="rule-num">7</span>
@@ -1427,8 +1465,8 @@ function rulesBody() {
     <div class="legend-item"><b>${t('Number cards')}</b>${t('0 ×1 · 1 ×1 · 2 ×2 · 3 ×3 … 12 ×12. The 0 counts as a number for Flip 7.')}</div>
     <div class="legend-item"><b>${t('Table icons')}</b>
       <div class="legend-icons">${[
-        ['hit', t('Hit')],
-        ['hand', t('Stay, or stayed')],
+        ['hit', t('Draw')],
+        ['hand', t('Stop, or stopped')],
         ['play', t('Playing now')],
         ['snow', t('Frozen')],
         ['bust', t('Busted')],
@@ -2416,6 +2454,8 @@ document.addEventListener(
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && fxActive()) skipToLatest();
 });
+
+window.addEventListener('resize', () => showOwnCards('instant'));
 
 setInterval(() => {
   document.querySelectorAll('[data-auto-at]').forEach((el) => {

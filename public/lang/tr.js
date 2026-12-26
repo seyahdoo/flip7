@@ -96,7 +96,7 @@ export default {
   Player: 'Oyuncu',
   You: 'Sen',
   'In play': 'Oyunda',
-  Stayed: 'Durdu',
+  Stopped: 'Durdu',
   Frozen: 'Dondu',
   Busted: 'Patladı',
   Scored: 'Puan aldı',
@@ -131,10 +131,11 @@ export default {
   "{name}'s turn": 'Sıra: {name}',
   Waiting: 'Bekleniyor',
   '{n} points this round': 'bu el {n} puan',
-  'Hit: draw a card': 'Kart çek',
-  'Hit (H)': 'Kart çek (H)',
-  'Stay: bank your points': 'Dur ve puanını al',
-  'Stay (B)': 'Dur (B)',
+  Draw: 'Kart çek',
+  'one more card': 'bir kart daha',
+  Stop: 'Dur',
+  'keep {n}': '{n} puanı al',
+  'needs a number card': 'önce sayı kartı aç',
   'Play again': 'Yeniden oyna',
   Space: 'Boşluk',
   'Back to the lobby': 'Lobiye dön',
@@ -156,7 +157,7 @@ export default {
   // Rules
   'Got it': 'Anladım',
   'Build a line of unique numbers': 'Farklı sayılardan bir sıra kur',
-  'On your turn, <b>hit</b> to flip one card into your line — then play passes to the next player. <b>Stay</b> instead to bank your line and sit out. Draw a number you already have and you <b>bust</b> — scoring nothing for the round.':
+  'On your turn, <b>draw</b> to flip one card into your line — then play passes to the next player. <b>Stop</b> instead to bank your line and sit out. Draw a number you already have and you <b>bust</b> — scoring nothing for the round.':
     'Sıra sana gelince <b>kart çek</b> ve önüne bir kart aç. Ardından sıra diğer oyuncuya geçer. İstersen <b>dur</b>, puanını al ve elin sonunu bekle. Sende zaten olan bir sayıyı çekersen <b>patlarsın</b> ve o elden puan alamazsın.',
   'Seven different numbers = FLIP 7': 'Yedi farklı sayı = FLIP 7',
   'Collect seven unique <b>number</b> cards and the round ends immediately. You score a <b>+15 bonus</b> on top of your line. Only number cards count toward the seven.':
@@ -171,7 +172,7 @@ export default {
   'Keep it until you draw a duplicate, then discard both the duplicate and the Second Chance. You can only hold one; extras must go to another active player.':
     'Aynı sayıyı çekene kadar sende kalır. Çekince hem o kart hem de İkinci Şans atılır. Yalnızca bir tane tutabilirsin, fazlasını oyundaki başka bir oyuncuya vermelisin.',
   'Score the round': 'Elin puanını hesapla',
-  'Add your numbers, apply ×2, add the plus modifiers, then add +15 if you flipped seven. Busted players score <b>0</b>. Frozen and stayed players keep their points.':
+  'Add your numbers, apply ×2, add the plus modifiers, then add +15 if you flipped seven. Busted players score <b>0</b>. Frozen and stopped players keep their points.':
     'Sayılarını topla, varsa ×2 uygula, artı kartlarını ekle, yedi sayı açtıysan +15 ekle. Patlayan oyuncular <b>0</b> puan alır. Donan ve duran oyuncuların puanı korunur.',
   'Race to the target': 'Hedefe ilk sen ulaş',
   'Play rounds until at least one player reaches the target (default <b>200</b>). The highest total wins. Ties above the target continue with sudden-death rounds.':
@@ -182,8 +183,7 @@ export default {
   '0 ×1 · 1 ×1 · 2 ×2 · 3 ×3 … 12 ×12. The 0 counts as a number for Flip 7.':
     '0 ×1 · 1 ×1 · 2 ×2 · 3 ×3 … 12 ×12. 0 da Flip 7 için sayı kartıdır.',
   'Table icons': 'Masa simgeleri',
-  Hit: 'Kart çek',
-  'Stay, or stayed': 'Dur ya da durdu',
+  'Stop, or stopped': 'Dur ya da durdu',
   'Flip 7': 'Flip 7',
   'Tied, one more round': 'Berabere, bir el daha',
   'Away, plays automatically': 'Uzakta, otomatik oynar',
@@ -211,7 +211,7 @@ export default {
   'Resolve the current card first.': 'Önce açılan kartı sonuçlandır.',
   "It's not your turn.": 'Sıra sende değil.',
   'You are out this round.': 'Bu elde artık oynayamazsın.',
-  'Flip a number card before you can stay.': 'Durmadan önce bir sayı kartı açmalısın.',
+  'Flip a number card before you can stop.': 'Durmadan önce bir sayı kartı açmalısın.',
   'Round is still in play.': 'El hâlâ sürüyor.',
   'Something went wrong. Try again.': 'Bir sorun oluştu. Yeniden dene.',
   'You are already in a room.': 'Zaten bir odadasın.',
