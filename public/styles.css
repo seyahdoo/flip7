@@ -1502,6 +1502,8 @@ a {
   min-height: 0;
 }
 .score-box {
+  --score-size: 33px;
+  position: relative;
   flex: 0 0 auto;
   min-width: 60px;
   border-right: 2px solid rgba(26, 23, 19, 0.1);
@@ -1512,7 +1514,7 @@ a {
 }
 .total-score {
   font-family: var(--display);
-  font-size: 33px;
+  font-size: var(--score-size);
   line-height: 0.86;
   letter-spacing: -0.01em;
 }
@@ -2844,8 +2846,8 @@ body.shake .app {
   .p-name {
     font-size: 13px;
   }
-  .total-score {
-    font-size: 29px;
+  .score-box {
+    --score-size: 29px;
   }
 }
 
@@ -3173,18 +3175,33 @@ body.shake .app {
 }
 .round-chip {
   font-family: var(--display);
-  font-size: 15px;
+  font-size: var(--score-size);
   font-weight: 400;
   letter-spacing: 0;
 }
-.round-chip.pouring {
-  animation: pour 0.9s ease-in both;
+.round-chip.banked {
+  visibility: hidden;
 }
-@keyframes pour {
-  to {
-    transform: translateY(-34px) scale(0.6);
-    opacity: 0;
-  }
+.total-num {
+  display: inline-block;
+  transform-origin: 0 50%;
+}
+.score-morph {
+  position: absolute;
+  z-index: 2;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.score-morph .round-chip,
+.score-morph i {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: auto;
+}
+.score-morph i {
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--orange), var(--yellow));
 }
 .card-slot {
   width: clamp(30px, 5.2vw, 39px);
@@ -3363,6 +3380,10 @@ body.shake .app {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Nothing moves into the bar, so keep the round score readable. */
+  .round-chip.banked {
+    visibility: visible;
+  }
   *,
   *::before,
   *::after {
