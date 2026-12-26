@@ -263,12 +263,6 @@ function canHit() {
   );
 }
 
-function canStay() {
-  if (!canHit()) return false;
-  const p = playerById(me.playerId);
-  return !!p && p.status === 'active' && p.cards.some((c) => c.kind === 'number');
-}
-
 function autoSeconds() {
   if (!state?.autoActionAt) return 0;
   return Math.max(0, Math.ceil((state.autoActionAt - Date.now()) / 1000));
@@ -1310,7 +1304,6 @@ function turnPanelHtml() {
 // The draw or stop question. It is only there while the player can answer it.
 function askHtml() {
   if (!canHit()) return '';
-  const stop = canStay();
   const pts = playerById(me.playerId).roundScore || 0;
   return `
   <div class="ask-dim" aria-hidden="true"></div>
@@ -1320,8 +1313,8 @@ function askHtml() {
       <button class="action-btn hit" data-action="hit" title="${t('Draw')} (H)">
         ${icon('hit')}<b>${t('Draw')}</b><span>${t('one more card')}</span>
       </button>
-      <button class="action-btn stay" data-action="stay" title="${t('Stop')} (B)" ${stop ? '' : 'disabled'}>
-        ${icon('hand')}<b>${t('Stop')}</b><span>${stop ? t('keep {n}', { n: pts }) : t('needs a number card')}</span>
+      <button class="action-btn stay" data-action="stay" title="${t('Stop')} (B)">
+        ${icon('hand')}<b>${t('Stop')}</b><span>${t('keep {n}', { n: pts })}</span>
       </button>
     </div>
   </section>`;
@@ -2325,7 +2318,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (action === 'stay') {
-    if (!canStay()) return;
+    if (!canHit()) return;
     playSound('click');
     doAction('game:stay', {});
     return;
@@ -2434,7 +2427,7 @@ document.addEventListener('keydown', (e) => {
       doAction('game:hit', {});
     }
   } else if (e.key === 'b' || e.key === 'B' || e.key === 's' || e.key === 'S') {
-    if (canStay()) {
+    if (canHit()) {
       playSound('click');
       doAction('game:stay', {});
     }

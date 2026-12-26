@@ -331,8 +331,9 @@ function runAutoAction(room) {
     if (g.pending.type === 'target') g.chooseTarget(actorId, self);
     else g.chooseSecondChanceGive(actorId, self);
   } else if (g.phase === 'playing') {
-    const result = g.stay(actorId);
-    if (!result.ok) g.hit(actorId);
+    // Without a number there is nothing to bust on, so an absent player draws.
+    if (g.countNumbers(g.currentPlayer()) === 0) g.hit(actorId);
+    else g.stay(actorId);
   }
   broadcast(room);
 }
