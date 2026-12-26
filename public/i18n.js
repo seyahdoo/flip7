@@ -1,14 +1,39 @@
 // Translations. The English text is the key, so a missing translation simply
 // shows up in English. To add a language, copy lang/tr.js and list it here.
-import tr from './lang/tr.js';
-
-export const LANGUAGES = { en: 'English', tr: 'Türkçe' };
-const TEXTS = { en: {}, tr };
+export const LANGUAGES = {
+  en: 'English',
+  de: 'Deutsch',
+  es: 'Español',
+  fr: 'Français',
+  id: 'Indonesia',
+  pt: 'Português',
+  tr: 'Türkçe',
+  ru: 'Русский',
+  ar: 'العربية',
+  hi: 'हिन्दी',
+  zh: '中文',
+  ja: '日本語',
+};
+const RIGHT_TO_LEFT = ['ar'];
+const TEXTS = { en: {} };
 
 export let lang = 'en';
+let wanted = lang;
 
-export function setLang(code) {
-  if (Object.hasOwn(LANGUAGES, code)) lang = code;
+export const textDirection = () => (RIGHT_TO_LEFT.includes(lang) ? 'rtl' : 'ltr');
+
+// Only the texts of the chosen language are downloaded. Resolves to false, and
+// keeps the current language, when that fails.
+export async function setLang(code) {
+  if (!Object.hasOwn(LANGUAGES, code)) return false;
+  wanted = code;
+  try {
+    TEXTS[code] ??= (await import(`./lang/${code}.js`)).default;
+  } catch {
+    return false;
+  }
+  if (wanted === code) lang = code; // unless another one was picked meanwhile
+  return true;
 }
 
 // The player's own choice wins, then the first browser language we have.

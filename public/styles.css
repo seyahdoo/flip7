@@ -408,7 +408,8 @@ a {
   counter-increment: brief;
   display: block;
   position: relative;
-  padding: 2px 0 0 36px;
+  padding-block: 2px 0;
+  padding-inline: 36px 0;
   min-height: 26px;
   font-size: 14.5px;
   font-weight: 700;
@@ -418,7 +419,7 @@ a {
 .brief li::before {
   content: counter(brief);
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 0;
   width: 26px;
   height: 26px;
@@ -500,7 +501,7 @@ a {
 .home > .lang-pick {
   position: absolute;
   top: 12px;
-  right: clamp(14px, 4vw, 40px);
+  inset-inline-end: clamp(14px, 4vw, 40px);
 }
 .field {
   margin-bottom: 14px;
@@ -561,7 +562,8 @@ a {
   padding: 0 10px;
 }
 .brief .link-btn {
-  margin: 0 0 0 26px;
+  margin: 0;
+  margin-inline-start: 26px;
 }
 .link-btn:hover {
   color: var(--orange-deep);
@@ -967,7 +969,7 @@ body:has(.ask) .toasts {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  margin-left: auto;
+  margin-inline-start: auto;
   position: relative;
   z-index: 1;
 }
@@ -1378,7 +1380,7 @@ body:has(.ask) .toasts {
   line-height: 1;
 }
 .p-head-right {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -1436,8 +1438,8 @@ body:has(.ask) .toasts {
   position: relative;
   flex: 0 0 auto;
   min-width: 60px;
-  border-right: 2px solid rgba(26, 23, 19, 0.1);
-  padding-right: 10px;
+  border-inline-end: 2px solid rgba(26, 23, 19, 0.1);
+  padding-inline-end: 10px;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1785,7 +1787,7 @@ body:has(.ask) .toasts {
   background: #ffc9c9;
 }
 .add-bot-btn {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .settings-row {
@@ -2550,7 +2552,7 @@ body.shake .app {
     font-size: 11.5px;
   }
   .results-actions {
-    margin-left: 0;
+    margin-inline-start: 0;
     width: 100%;
   }
   .results-actions .btn {
@@ -2963,7 +2965,7 @@ body.shake .app {
 }
 .target-badge {
   position: absolute;
-  right: 10px;
+  inset-inline-end: 10px;
   bottom: 8px;
   z-index: 5;
   display: flex;
@@ -2999,7 +3001,7 @@ body.shake .app {
 }
 .win-badge {
   position: absolute;
-  right: 10px;
+  inset-inline-end: 10px;
   bottom: 8px;
   z-index: 5;
   display: grid;
@@ -3102,7 +3104,7 @@ body.shake .app {
   .turn-panel .results-actions {
     flex-wrap: nowrap;
     width: auto;
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 }
 /* Narrow phones: drop what the rest of the table already shows, not the height. */
@@ -3118,7 +3120,7 @@ body.shake .app {
     display: none;
   }
   .avatar.big + .equals + .avatar.big {
-    margin-left: -18px;
+    margin-inline-start: -18px;
   }
 }
 @media (max-width: 350px) {
@@ -3141,4 +3143,63 @@ body.shake .app {
     scroll-behavior: auto !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* ============================================================
+   Other scripts and directions
+   ============================================================ */
+/* Lilita One has only Latin letters. Headings in other scripts use the device's
+   own bold font; this copy keeps the numbers in them from being made bolder. */
+@font-face {
+  font-family: 'Lilita One Mixed';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/lilita-one-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Lilita One Mixed';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/lilita-one-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+html:is(:lang(ar), :lang(hi), :lang(ja), :lang(ru), :lang(zh))
+  :is(.brief h2, .ask h2, .action-btn b, .lobby-title, .sheet-head h2, .flash-big, .turn-name, .turn-points, .avatar) {
+  font-family: 'Lilita One Mixed', 'Segoe UI', system-ui, sans-serif;
+  font-weight: 800;
+}
+/* Spacing pulls joined letters apart. */
+html:is(:lang(ar), :lang(hi)) :not(.input) {
+  letter-spacing: 0;
+}
+
+/* Right to left: the page mirrors itself, but these read the same everywhere. */
+.boot-logo,
+.gamebar-logo,
+.hero-title,
+.code-letters,
+.input.code,
+.card,
+.round-chip,
+.total-num {
+  direction: ltr;
+}
+[dir='rtl'] .icon-arrow {
+  scale: -1 1;
+}
+[dir='rtl'] .bust-stamp {
+  left: 28%;
+}
+[dir='rtl'] .total-num {
+  transform-origin: 100% 50%;
+}
+[dir='rtl'] .progress-bar i {
+  background: linear-gradient(270deg, var(--orange), var(--yellow));
 }
