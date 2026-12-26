@@ -1042,6 +1042,7 @@ function gameHtml(patching = false) {
 
     ${tableFooterHtml()}
     ${askHtml()}
+    ${resultsAskHtml()}
   </div>`;
 }
 
@@ -1289,7 +1290,7 @@ function turnPanelHtml() {
     return `
     <div class="turn-panel">
       <div class="turn-main turn-scene">${scene}</div>
-      <div class="results-actions">${resultsActionsHtml()}</div>
+      ${resultsWaitHtml()}
     </div>`;
   }
 
@@ -1335,7 +1336,7 @@ function askHtml() {
 // Scroll the player's own cards into the part of the table that the bars and
 // the draw or stop question leave free.
 function showOwnCards(behavior) {
-  const ask = document.querySelector('.ask');
+  const ask = document.querySelector('.ask:not(.results)');
   const panel = document.querySelector('.player.is-me');
   if (!ask || !panel) return;
   const gap = 10;
@@ -1518,33 +1519,50 @@ function canAdvance() {
   return state.phase === 'roundEnd' && state.players.filter((p) => p.connected && !p.isBot).length === 1;
 }
 
-function resultsActionsHtml() {
-  if (!state) return '';
+// What the players who can't go on themselves are waiting for.
+function resultsWaitHtml() {
+  if (canAdvance()) return '';
   if (state.match) {
-    if (state.phase === 'gameEnd') {
-      return `<button class="btn btn-primary btn-lg" data-action="rematch" ${ui.busy ? 'disabled' : ''}>${words('New game', {}, 'play')}</button>`;
-    }
-    const wait = state.matchIn != null
+    return state.phase === 'roundEnd' && state.matchIn != null
       ? `<span class="results-wait"><span class="sr-only">${say('Next round')}</span>${icon('hourglass')}${secondsHtml(state.matchAt)}</span>`
       : '';
-    return wait + (canAdvance() ? nextRoundHtml() : '');
   }
-  const isHost = state.hostId === me?.playerId;
-  if (!isHost) {
-    const host = playerById(state.hostId);
-    return `<span class="results-wait"><span class="sr-only">${say('Waiting for the host')}</span>${icon('hourglass')}${host ? bigAvatarHtml(host) : ''}</span>`;
-  }
-  if (state.phase === 'gameEnd') {
-    return `
-      <button class="btn btn-primary btn-lg" data-action="play-again" aria-label="${say('Play again')}" title="${tip(`${t('Play again')} (${t('Space')})`)}" ${ui.busy ? 'disabled' : ''}>${icon('refresh')}</button>
-      <button class="btn btn-lg" data-action="to-lobby" aria-label="${say('Back to the lobby')}" title="${t('Back to the lobby')}" ${ui.busy ? 'disabled' : ''}>${icon('users')}</button>`;
-  }
-  return nextRoundHtml();
+  const host = playerById(state.hostId);
+  return `<span class="results-wait"><span class="sr-only">${say('Waiting for the host')}</span>${icon('hourglass')}${host ? bigAvatarHtml(host) : ''}</span>`;
 }
 
-function nextRoundHtml() {
-  const label = state.tieBreak ? say('Sudden-death round') : say('Next round');
-  return `<button class="btn btn-primary btn-lg" data-action="next-round" aria-label="${label}" title="${tip(`${label} (${t('Space')})`)}" ${ui.busy ? 'disabled' : ''}>${icon('arrow')}</button>`;
+// What happens after a round or a game: a pop-up like draw or stop, for whoever
+// can choose. The table isn't dimmed, because the scores are what matters now.
+function resultsAskHtml() {
+  if (fxActive() || view?.clearing) return '';
+  const over = state.phase === 'gameEnd';
+  if (!canAdvance() && !(state.match && over)) return '';
+  const button = (cls, action, iconName, label, title) => `
+      <button class="action-btn ${cls}" data-action="${action}" title="${tip(title)}" ${ui.busy ? 'disabled' : ''}>
+        ${icon(iconName)}<b>${label}</b>
+      </button>`;
+  const space = ` (${t('Space')})`;
+  const winner = over ? playerById(state.winners?.[0]) : null;
+  let title = `${words('Round {n} is over', { n: state.round }, 'refresh')}${isTextless() ? ` ${state.round}` : ''}`;
+  if (winner) {
+    const vars = { name: esc(winner.name), n: winner.totalScore };
+    title = `${words('{name} wins with {n} points', vars, 'trophy')}${isTextless() ? ` ${vars.name} ${vars.n}` : ''}`;
+  }
+  let buttons = state.tieBreak
+    ? button('hit', 'next-round', 'arrow', words('Sudden-death round'), t('Sudden-death round') + space)
+    : button('hit', 'next-round', 'arrow', words('Next round'), t('Next round') + space);
+  if (over) {
+    buttons = state.match
+      ? button('hit', 'rematch', 'play', words('New game'), t('New game'))
+      : button('hit', 'play-again', 'refresh', words('Play again'), t('Play again') + space) +
+        button('stay', 'to-lobby', 'users', words('Back to the lobby'), t('Back to the lobby'));
+  }
+  return `
+  <section class="ask results" role="group" aria-labelledby="ask-title">
+    <h2 id="ask-title">${title}${!over && state.match && state.matchIn != null ? ` · ${secondsHtml(state.matchAt)}` : ''}</h2>
+    <div class="ask-actions">${buttons}
+    </div>
+  </section>`;
 }
 
 // ---------------------------------------------------------------------------

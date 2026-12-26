@@ -964,18 +964,6 @@ body:has(.ask) .toasts {
   z-index: 1;
 }
 
-.turn-panel .results-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-inline-start: auto;
-  position: relative;
-  z-index: 1;
-}
-.turn-panel .results-actions .btn {
-  flex: 0 0 auto;
-}
 .turn-wait {
   font-size: 12px;
   font-weight: 800;
@@ -1954,9 +1942,6 @@ body:has(.ask) .toasts {
   z-index: 1;
 }
 
-.results-summary .results-actions .btn {
-  flex: 0 0 auto;
-}
 .results-summary .results-wait {
   font-size: 12px;
   font-weight: 800;
@@ -2551,13 +2536,6 @@ body.shake .app {
   .score-table {
     font-size: 11.5px;
   }
-  .results-actions {
-    margin-inline-start: 0;
-    width: 100%;
-  }
-  .results-actions .btn {
-    flex: 1;
-  }
   .entry-card {
     padding: 18px;
   }
@@ -2721,8 +2699,34 @@ body.shake .app {
 .thinking i:nth-child(3) {
   animation-delay: 0.24s;
 }
+/* After a round or a game */
+.ask.results h2 {
+  font-size: 22px;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.ask.results .ask-actions {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.ask.results .action-btn b {
+  font-size: 23px;
+  line-height: 1.1;
+}
+@media (max-width: 420px) {
+  .ask.results .action-btn b {
+    font-size: 19px;
+  }
+}
+.ask.results .action-btn:only-child b {
+  font-size: 27px;
+}
 .results-wait {
   display: inline-flex;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
   align-items: center;
   gap: 10px;
   color: rgba(255, 248, 232, 0.75);
@@ -3101,19 +3105,9 @@ body.shake .app {
   .point-down .icon {
     transform: rotate(-90deg);
   }
-  .turn-panel .results-actions {
-    flex-wrap: nowrap;
-    width: auto;
-    margin-inline-start: auto;
-  }
 }
 /* Narrow phones: drop what the rest of the table already shows, not the height. */
 @media (max-width: 480px) {
-  .turn-panel .results-actions .btn {
-    min-width: 0;
-    padding-left: 14px;
-    padding-right: 14px;
-  }
   .turn-panel:has(.auto-ring, .f3-pips) .thinking,
   .turn-name ~ .turn-points,
   .equals {
