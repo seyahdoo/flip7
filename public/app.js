@@ -183,6 +183,7 @@ const ui = {
   lastScreen: null,
   hasBooted: false,
   asking: false,
+  turnRung: false,
 };
 
 // sessionStorage keeps each tab on its own seat; the localStorage copy lets a
@@ -760,6 +761,12 @@ function render() {
   // Stop a scroll that is still going, or the drawn card would miss its place.
   if (!asking && ui.asking) window.scrollTo({ top: window.scrollY, behavior: 'instant' });
   ui.asking = asking;
+  // Once per turn: not again for every card while the turn stays with me.
+  if (state?.phase !== 'playing' || state.turnId !== me?.playerId) ui.turnRung = false;
+  if (asking && !ui.turnRung) {
+    ui.turnRung = true;
+    playSound('turn');
+  }
   const modalKey = ui.modal && `${lang}:${ui.modal}:${!!state && state.phase !== 'lobby'}`;
   if (modalKey !== ui.modalKey) {
     ui.modalKey = modalKey;
@@ -2204,6 +2211,9 @@ function playSound(name) {
   if (!ui.sound) return;
   if (name === 'click') {
     tone(420, 0, 0.05, 'triangle', 0.022, 500);
+  } else if (name === 'turn') {
+    tone(784, 0, 0.2, 'triangle', 0.08);
+    tone(1175, 0.13, 0.42, 'triangle', 0.08);
   } else if (name === 'draw') {
     tone(520, 0, 0.08, 'triangle', 0.04, 680);
     tone(780, 0.045, 0.06, 'sine', 0.025);
