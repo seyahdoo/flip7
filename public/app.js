@@ -1304,14 +1304,17 @@ function turnPanelHtml() {
 // The draw or stop question. It is only there while the player can answer it.
 function askHtml() {
   if (!canHit()) return '';
-  const pts = playerById(me.playerId).roundScore || 0;
+  const p = playerById(me.playerId);
+  const pts = p.roundScore || 0;
+  // Only a second copy of a number can bust, so without one nothing is at risk.
+  const atRisk = pts > 0 && p.cards.some((c) => c.kind === 'number');
   return `
   <div class="ask-dim" aria-hidden="true"></div>
   <section class="ask" role="group" aria-labelledby="ask-title">
     <h2 id="ask-title">${t('Your turn')}</h2>
     <div class="ask-actions">
       <button class="action-btn hit" data-action="hit" title="${t('Draw')} (H)">
-        ${icon('hit')}<b>${t('Draw')}</b><span>${t('one more card')}</span>
+        ${icon('hit')}<b>${t('Draw')}</b><span>${atRisk ? t('risk your {n}', { n: pts }) : t('one more card')}</span>
       </button>
       <button class="action-btn stay" data-action="stay" title="${t('Stop')} (B)">
         ${icon('hand')}<b>${t('Stop')}</b><span>${t('keep {n}', { n: pts })}</span>
