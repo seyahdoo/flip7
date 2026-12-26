@@ -1208,10 +1208,12 @@ body:has(.ask) .toasts {
 /* Everyone else is a slim row. My own hand is big and stays at the bottom, just
    above the turn bar or the draw or stop pop-up. */
 .players-grid {
-  --row: 70px;
-  --bar: 15px;
-  --card-w: 29px;
-  --card-h: min(calc(var(--row) - var(--bar) - 11px), calc(var(--card-w) * 1.5));
+  --row: 72px;
+  --bar: 18px;
+  --card-w: 36px;
+  --card-h: min(calc(var(--row) - var(--bar) - 9px), calc(var(--card-w) * 1.4));
+  --column: calc(var(--card-w) + 2px);
+  --total: 34px;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
   gap: 8px 10px;
@@ -1257,7 +1259,7 @@ body:has(.ask) .toasts {
   align-items: center;
 }
 .players-grid .player {
-  grid-template: 'avatar name cards chip' auto 'avatar total cards chip' auto / auto 74px minmax(0, 1fr) auto;
+  grid-template: 'avatar total cards chip' auto / auto 62px minmax(0, 1fr) auto;
   align-content: center;
   column-gap: 7px;
   height: var(--row);
@@ -1437,6 +1439,17 @@ body:has(.ask) .toasts {
   border-radius: 0 0 11px 11px;
   background: #d9cdb8;
 }
+/* The name is written on the progress bar. */
+.players-grid .p-name {
+  position: absolute;
+  z-index: 1;
+  inset: auto 8px 0;
+  font-size: 12px;
+  line-height: calc(var(--bar) - 1px);
+}
+.players-grid .total-score {
+  font-size: var(--total);
+}
 .players-grid .progress-bar i {
   border-radius: 0;
   border-inline-end: 2px solid var(--ink);
@@ -1445,14 +1458,25 @@ body:has(.ask) .toasts {
   border: 0;
 }
 
-/* One line of cards. With many of them the columns get narrower than a card, so
-   the cards overlap instead of wrapping. */
+/* One line of cards. With many of them the cards get narrower, and overlap only
+   when that is not enough. */
 .players-grid .cards-zone {
   grid-area: cards;
   min-width: 0;
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, calc(var(--card-w) + 3px));
+  grid-template-columns: var(--columns);
+}
+.players-grid .player .card-slot {
+  width: calc(100% - 2px);
+}
+.players-grid .player .card {
+  container-type: inline-size;
+  width: calc(100% - 1px);
+  min-width: 20px;
+  max-width: var(--card-w);
+}
+.players-grid .player .card .big {
+  font-size: min(calc(var(--card-w) * 0.56), 72cqi);
 }
 .players-grid :is(.num-row, .mods-row),
 .my-hand .cards-zone {
@@ -2408,7 +2432,7 @@ body.shake .app {
     grid-template-columns: 130px minmax(0, 1fr) 130px;
   }
   .players-grid {
-    --card-w: 21px;
+    --card-w: 27px;
   }
   .pile {
     padding: 9px;
@@ -2494,16 +2518,17 @@ body.shake .app {
   .players-grid {
     /* Tall enough that five rows, so six players, just fill the space above the
        hand and the draw or stop pop-up. Larger tables scroll. */
-    --rest: 255px; /* the header, the hand and the gaps */
-    --row: clamp(46px, calc((100vh - var(--ask-height) - var(--rest)) / 5), 68px);
-    --bar: clamp(11px, calc(var(--row) * 0.2), 14px);
-    --card-w: clamp(19px, 5.9vw, 30px);
+    --rest: 243px; /* the header, the hand and the gaps */
+    --row: clamp(48px, calc((100vh - var(--ask-height) - var(--rest)) / 5), 68px);
+    --bar: clamp(15px, calc(var(--row) * 0.25), 17px);
+    --card-w: clamp(26px, 8.5vw, 36px);
+    --total: clamp(25px, calc(var(--row) * 0.47), 31px);
     grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-    margin-top: 10px;
+    gap: 5px;
+    margin-top: 8px;
   }
   .players-grid .player {
-    grid-template-columns: auto 62px minmax(0, 1fr) auto;
+    grid-template-columns: auto 53px minmax(0, 1fr) auto;
     column-gap: 6px;
     padding: 0 6px var(--bar);
   }
@@ -2513,20 +2538,13 @@ body.shake .app {
     height: 30px;
     font-size: 14px;
   }
-  .players-grid .p-name {
-    line-height: 1.1;
-    font-size: 12px;
-  }
-  .players-grid .total-score {
-    font-size: clamp(17px, calc(var(--row) * 0.35), 23px);
-  }
   .players-grid .round-chip {
     font-size: 15px;
     padding: 4px 3px;
   }
   @supports (height: 1dvh) {
     .players-grid {
-      --row: clamp(46px, calc((100dvh - var(--ask-height) - var(--rest)) / 5), 68px);
+      --row: clamp(48px, calc((100dvh - var(--ask-height) - var(--rest)) / 5), 68px);
     }
   }
   /* The turn bar below is 116px high. */
@@ -2537,10 +2555,10 @@ body.shake .app {
   }
   @media (max-height: 760px) {
     .players-grid {
-      --rest: 240px;
+      --rest: 226px;
     }
     .my-hand .num-row > * {
-      height: 50px;
+      height: 48px;
     }
   }
   .table-footer {

@@ -1074,6 +1074,16 @@ function playerHtml(p) {
   const st = statusFor(p);
   const nums = p.cards.filter((c) => c.kind === 'number');
   const others = p.cards.filter((c) => c.kind !== 'number');
+  // Cards get their full width first; the empty slots share what is left.
+  // The last one stays wide enough to be seen lighting up.
+  const columns = [
+    [nums.length, 'minmax(0, var(--column))'],
+    [7 - nums.length, `minmax(${nums.length === 6 ? 16 : 5}px, 1fr)`],
+    [others.length, 'minmax(0, var(--column))'],
+  ]
+    .filter(([n]) => n > 0)
+    .map(([n, size]) => `repeat(${n}, ${size})`)
+    .join(' ');
   const roundScore = p.roundScore || 0;
   const lineClass = p.status === 'busted' ? 'zero' : p.flip7 ? 'flip' : roundScore > 0 ? 'plus' : '';
   const roundText = p.status === 'busted' ? '0' : `+${roundScore}`;
@@ -1120,7 +1130,7 @@ function playerHtml(p) {
       <span class="sr-only">${[isMe && say('You'), p.isBot && say('Bot'), p.isHost && say('Host')].filter(Boolean).join(', ')}</span>
     </div>
     <div class="total-score"><span class="sr-only">${say('Total')}</span><span class="total-num">${p.totalScore}</span></div>
-    <div class="cards-zone" title="${t('{n} of 7 number cards', { n: nums.length })}">
+    <div class="cards-zone" style="--columns:${columns}" title="${t('{n} of 7 number cards', { n: nums.length })}">
       <span class="sr-only">${say('{n} of 7 number cards', { n: nums.length })}</span>
       <div class="num-row">
         ${nums.map((c) => cardHtml(c, dup !== undefined && c.value === dup ? 'dup' : '')).join('')}
