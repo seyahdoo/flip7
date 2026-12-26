@@ -654,6 +654,77 @@ function captureInputs() {
   if (codeEl) ui.codeValue = codeEl.value.toUpperCase();
 }
 
+// What makes two nodes "the same" between renders: players and cards by id,
+// anything else by its tag and first class.
+function patchKey(node) {
+  if (node.nodeType !== Node.ELEMENT_NODE) return node.nodeName;
+  const id = node.dataset.playerId || node.dataset.cardId || '';
+  return `${node.nodeName}.${node.classList[0] || ''}#${id}`;
+}
+
+function patchNode(old, next) {
+  if (old.nodeType !== Node.ELEMENT_NODE) {
+    if (old.nodeValue !== next.nodeValue) old.nodeValue = next.nodeValue;
+    return;
+  }
+  if (next.hasAttribute('data-unchanged') || old.isEqualNode(next)) return;
+  for (const name of old.getAttributeNames()) {
+    if (!next.hasAttribute(name)) old.removeAttribute(name);
+  }
+  for (const { name, value } of next.attributes) {
+    if (old.getAttribute(name) !== value) old.setAttribute(name, value);
+  }
+  patchChildren(old, next);
+}
+
+// The HTML each player panel was last drawn from. A panel that would come out
+// the same is sent as an empty stand-in, so phones needn't parse and compare it.
+// Effects on a panel clean up after themselves, so skipping it is safe.
+let shownPanels = new Map();
+
+function playerPanelsHtml(patching) {
+  const before = patching ? shownPanels : new Map();
+  shownPanels = new Map();
+  return tablePlayers()
+    .map((p) => {
+      const html = playerHtml(p).trim();
+      shownPanels.set(p.id, html);
+      return before.get(p.id) === html
+        ? `<article class="player" data-player-id="${esc(p.id)}" data-unchanged></article>`
+        : html;
+    })
+    .join('');
+}
+
+// Make `parent` hold the same content as `source`, touching only what differs.
+function patchChildren(parent, source) {
+  const pool = new Map();
+  for (const child of parent.childNodes) {
+    const key = patchKey(child);
+    if (pool.has(key)) pool.get(key).push(child);
+    else pool.set(key, [child]);
+  }
+  const pairs = [...source.childNodes].map((next) => [pool.get(patchKey(next))?.shift(), next]);
+  // Drop leftovers first so the nodes that stay never have to move.
+  for (const rest of pool.values()) rest.forEach((child) => child.remove());
+  let cursor = parent.firstChild;
+  for (const [old, next] of pairs) {
+    if (!old) {
+      parent.insertBefore(next, cursor);
+      continue;
+    }
+    if (old === cursor) cursor = cursor.nextSibling;
+    else parent.insertBefore(old, cursor);
+    patchNode(old, next);
+  }
+}
+
+function patchHtml(parent, html) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  patchChildren(parent, template.content);
+}
+
 function render() {
   captureInputs();
   const previousScreen = ui.lastScreen;
@@ -663,6 +734,8 @@ function render() {
     appEl.innerHTML = homeHtml();
   } else if (ui.screen === 'lobby') {
     appEl.innerHTML = lobbyHtml();
+  } else if (previousScreen === ui.screen) {
+    patchHtml(appEl, gameHtml(true));
   } else {
     appEl.innerHTML = gameHtml();
   }
@@ -908,7 +981,7 @@ function lobbyHtml() {
   </div>`;
 }
 
-function gameHtml() {
+function gameHtml(patching = false) {
   return `
   <div class="game">
     <header class="gamebar">
@@ -940,7 +1013,7 @@ function gameHtml() {
     </section>
 
     <section class="players-grid">
-      ${tablePlayers().map(playerHtml).join('')}
+      ${playerPanelsHtml(patching)}
     </section>
 
     ${tableFooterHtml()}
@@ -1658,10 +1731,28 @@ function flyCardToDiscard(item, to, index) {
   setTimeout(() => wrap.remove(), delay + dur + 60);
 }
 
+const fxClassTimers = new WeakMap();
+
+// Add an effect class for a while. Nodes outlive renders, so a repeat has to
+// restart the animation and cancel the timer of the one before it.
+function flashClass(node, cls, ms) {
+  if (!node) return;
+  const timers = fxClassTimers.get(node) || {};
+  fxClassTimers.set(node, timers);
+  if (timers[cls]) {
+    clearTimeout(timers[cls]);
+    node.classList.remove(cls);
+    void node.offsetWidth;
+  }
+  node.classList.add(cls);
+  timers[cls] = setTimeout(() => {
+    delete timers[cls];
+    node.classList.remove(cls);
+  }, ms);
+}
+
 function landPulse(node) {
-  if (!node?.classList?.contains('card')) return;
-  node.classList.add('landed');
-  setTimeout(() => node.classList.remove('landed'), 650);
+  if (node?.classList?.contains('card')) flashClass(node, 'landed', 650);
 }
 
 function burstAt(node, colors = ['#ff5b4a', '#ffb03a', '#ffd336'], count = 14) {
@@ -1828,56 +1919,43 @@ function showEventFx(ev) {
     return 620;
   }
   if (ev.type === 'bust') {
-    node?.classList.add('fx-bust');
-    const dup = node?.querySelector('.num-row .card:last-child');
-    dup?.classList.add('busting');
+    flashClass(node, 'fx-bust', 950);
+    flashClass(node?.querySelector('.num-row .card:last-child'), 'busting', 950);
     burstAt(node);
     playSound('bust');
     shake();
-    setTimeout(() => {
-      node?.classList.remove('fx-bust');
-      dup?.classList.remove('busting');
-    }, 950);
     return 980;
   }
   if (ev.type === 'freeze') {
-    if (node) {
-      node.classList.add('fx-freeze');
-      frostOverlay(node);
-      setTimeout(() => node.classList.remove('fx-freeze'), 1100);
-    }
+    flashClass(node, 'fx-freeze', 1100);
+    frostOverlay(node);
     glyphFloat(node, '❄', 7);
     ringPulse(node, 'ice');
     playSound('freeze');
     return 1000;
   }
   if (ev.type === 'flipThree') {
-    if (node) {
-      node.classList.add('fx-flipthree');
-      setTimeout(() => node.classList.remove('fx-flipthree'), 1050);
-    }
+    flashClass(node, 'fx-flipthree', 1050);
     glyphFloat(node, '🎴', 3);
     playSound('flipThree');
     return 700;
   }
   if (ev.type === 'secondChance') {
     if (ev.drawn) return 0; // the draw event already shows the card
-    node?.classList.add('fx-save');
+    flashClass(node, 'fx-save', 1050);
     const discard = discardTargetRect();
     if (discard) usedCards.forEach((item, i) => flyCardToDiscard(item, discard, i));
     ringPulse(node, 'gold');
     setTimeout(() => ringPulse(node, 'green'), 160);
     glyphFloat(node, '❤️', 5);
     playSound('secondChance');
-    setTimeout(() => node?.classList.remove('fx-save'), 1050);
     return 950;
   }
   if (ev.type === 'secondChanceGive') {
-    node?.classList.add('fx-save');
+    flashClass(node, 'fx-save', 900);
     ringPulse(node, 'green');
     glyphFloat(node, '❤️', 4);
     playSound('secondChance');
-    setTimeout(() => node?.classList.remove('fx-save'), 900);
     return 900;
   }
   if (ev.type === 'flip7') {
@@ -2225,7 +2303,6 @@ document.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (e.target.matches?.('button')) return;
   if (e.key === 'h' || e.key === 'H') {
     if (canHit()) {
       playSound('click');

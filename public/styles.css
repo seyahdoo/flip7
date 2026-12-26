@@ -1323,6 +1323,7 @@ a {
   padding: 13px 14px 11px;
   transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.2s;
   overflow: hidden;
+  min-width: 0;
   min-height: 190px;
   display: flex;
   flex-direction: column;
@@ -1375,19 +1376,11 @@ a {
 .player.is-targetable {
   cursor: pointer;
   border-color: var(--orange);
-  outline: 4px dashed rgba(255, 107, 44, 0.65);
-  outline-offset: 3px;
-  animation: targetPulse 1.15s infinite;
 }
 .player.is-targetable:hover {
   transform: translateY(-4px) scale(1.008);
   background: #fff1d8;
   box-shadow: 0 8px 0 var(--ink), 0 0 0 6px rgba(255, 107, 44, 0.2);
-}
-@keyframes targetPulse {
-  50% {
-    outline-color: rgba(255, 107, 44, 0.25);
-  }
 }
 .player.is-eligible:not(.is-targetable) {
   border-style: dashed;
@@ -2538,40 +2531,6 @@ a {
     transform: translateX(-2px);
   }
 }
-.player.fx-flipthree {
-  animation: flipThreeGlow 0.95s ease;
-}
-@keyframes flipThreeGlow {
-  0% {
-    box-shadow: 0 4px 0 rgba(26, 23, 19, 0.16);
-  }
-  30% {
-    box-shadow:
-      0 4px 0 rgba(26, 23, 19, 0.16),
-      0 0 0 6px rgba(255, 178, 60, 0.55),
-      0 0 32px rgba(255, 178, 60, 0.6);
-  }
-  100% {
-    box-shadow: 0 4px 0 rgba(26, 23, 19, 0.16);
-  }
-}
-.player.fx-save {
-  animation: saveGlow 1s ease;
-}
-@keyframes saveGlow {
-  0% {
-    box-shadow: 0 4px 0 rgba(26, 23, 19, 0.16);
-  }
-  30% {
-    box-shadow:
-      0 4px 0 rgba(26, 23, 19, 0.16),
-      0 0 0 6px rgba(63, 191, 90, 0.5),
-      0 0 34px rgba(255, 211, 54, 0.65);
-  }
-  100% {
-    box-shadow: 0 4px 0 rgba(26, 23, 19, 0.16);
-  }
-}
 .card.landed {
   animation: landPop 0.55s cubic-bezier(0.2, 1.5, 0.4, 1);
 }
@@ -2914,6 +2873,7 @@ body.shake .app {
   gap: 14px;
 }
 .avatar.big {
+  position: relative;
   width: 58px;
   height: 58px;
   font-size: 26px;
@@ -2922,11 +2882,21 @@ body.shake .app {
 }
 .turn-panel.mine .avatar.big {
   box-shadow: 0 0 0 4px var(--yellow);
-  animation: myTurn 1.2s ease-in-out infinite;
 }
-@keyframes myTurn {
+/* Glows are drawn once and only faded. Animating box-shadow, filter or colors
+   instead repaints on every frame, which is slow on phones. */
+.turn-panel.mine .avatar.big::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 10px rgba(255, 211, 54, 0.28);
+  opacity: 0;
+  animation: glowIn 1.2s ease-in-out infinite;
+}
+@keyframes glowIn {
   50% {
-    box-shadow: 0 0 0 10px rgba(255, 211, 54, 0.28);
+    opacity: 1;
   }
 }
 .turn-name {
@@ -3025,14 +2995,19 @@ body.shake .app {
   width: 44px;
   height: 44px;
 }
-.turn-panel.mine .action-btn:not(:disabled) {
-  animation: btnGlow 1.4s ease-in-out infinite;
+.action-btn {
+  position: relative;
 }
-@keyframes btnGlow {
-  50% {
-    filter: brightness(1.14);
-    border-color: var(--yellow);
-  }
+.turn-panel.mine .action-btn:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 0 3px var(--yellow);
+  pointer-events: none;
+  opacity: 0;
+  animation: glowIn 1.4s ease-in-out infinite;
 }
 .results-wait {
   display: inline-flex;
@@ -3097,6 +3072,7 @@ body.shake .app {
   z-index: 1;
 }
 .f3-pip {
+  position: relative;
   width: 32px;
   height: 45px;
   border: 2.5px dashed rgba(255, 248, 232, 0.6);
@@ -3106,12 +3082,15 @@ body.shake .app {
 }
 .f3-pip.next {
   border-color: var(--yellow);
-  animation: softPip 0.7s ease-in-out infinite;
 }
-@keyframes softPip {
-  50% {
-    background: rgba(255, 211, 54, 0.35);
-  }
+.f3-pip.next::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: rgba(255, 211, 54, 0.35);
+  opacity: 0;
+  animation: glowIn 0.7s ease-in-out infinite;
 }
 .f3-pip.done {
   border-style: solid;
@@ -3146,12 +3125,50 @@ body.shake .app {
   border-color: var(--ink);
   color: #fff;
 }
-.player.is-turn {
-  animation: turnGlow 1.5s ease-in-out infinite;
+/* Rings around a panel: they sit outside its edge, so it can't clip them. */
+.player.is-turn,
+.player.is-targetable,
+.player.fx-flipthree,
+.player.fx-save {
+  overflow: visible;
 }
-@keyframes turnGlow {
+.player.is-turn::after,
+.player.is-targetable::after,
+.player.fx-flipthree::after,
+.player.fx-save::after {
+  content: '';
+  position: absolute;
+  inset: -2.5px;
+  border-radius: var(--radius);
+  pointer-events: none;
+  opacity: 0;
+}
+.player.is-turn::after {
+  box-shadow: 0 5px 0 var(--ink), 0 0 0 8px rgba(255, 107, 44, 0.3);
+  animation: glowIn 1.5s ease-in-out infinite;
+}
+.player.is-targetable::after {
+  outline: 4px dashed rgba(255, 107, 44, 0.65);
+  outline-offset: 3px;
+  opacity: 1;
+  animation: targetPulse 1.15s ease infinite;
+}
+@keyframes targetPulse {
   50% {
-    box-shadow: 0 5px 0 var(--ink), 0 0 0 8px rgba(255, 107, 44, 0.32);
+    opacity: 0.4;
+  }
+}
+.player.fx-flipthree::after {
+  box-shadow: 0 0 0 6px rgba(255, 178, 60, 0.55), 0 0 32px rgba(255, 178, 60, 0.6);
+  animation: glowOnce 0.95s ease;
+}
+.player.fx-save::after {
+  box-shadow: 0 0 0 6px rgba(63, 191, 90, 0.5), 0 0 34px rgba(255, 211, 54, 0.65);
+  animation: glowOnce 1s ease;
+}
+@keyframes glowOnce {
+  30% {
+    opacity: 1;
   }
 }
 .round-chip {
@@ -3206,12 +3223,12 @@ body.shake .app {
 }
 .player.is-close .dot:not(.on) {
   border-color: var(--orange);
+  background: var(--yellow);
   animation: lastDot 0.8s ease-in-out infinite;
 }
 @keyframes lastDot {
   50% {
     transform: scale(1.5);
-    background: var(--yellow);
   }
 }
 .target-badge {
