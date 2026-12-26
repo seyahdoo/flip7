@@ -1276,7 +1276,6 @@ function turnPanelHtml() {
       <span class="sr-only">${mine ? 'Your turn' : cur ? `${esc(cur.name)}'s turn` : 'Waiting'}, ${pts} points this round</span>
       ${cur ? bigAvatarHtml(cur) : ''}
       <span class="turn-name" aria-hidden="true">${esc(cur?.name || '')}</span>
-      <span class="turn-points" aria-hidden="true">+${pts}</span>
     </div>
     ${auto ? autoRingHtml() : ''}
     ${
