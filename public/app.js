@@ -698,18 +698,23 @@ function patchNode(old, next) {
 // Effects on a panel clean up after themselves, so skipping it is safe.
 let shownPanels = new Map();
 
+// Everyone else in turn order, starting with who plays after me, and then me.
 function playerPanelsHtml(patching) {
   const before = patching ? shownPanels : new Map();
   shownPanels = new Map();
-  return tablePlayers()
-    .map((p) => {
-      const html = playerHtml(p).trim();
-      shownPanels.set(p.id, html);
-      return before.get(p.id) === html
-        ? `<article class="player" data-player-id="${esc(p.id)}" data-unchanged></article>`
-        : html;
-    })
-    .join('');
+  const players = tablePlayers();
+  const mine = players.findIndex((p) => p.id === me?.playerId);
+  const panel = (p) => {
+    const html = playerHtml(p).trim();
+    shownPanels.set(p.id, html);
+    return before.get(p.id) === html
+      ? `<article class="player" data-player-id="${esc(p.id)}" data-unchanged></article>`
+      : html;
+  };
+  const others = [...players.slice(mine + 1), ...players.slice(0, Math.max(0, mine))];
+  return `
+    <section class="players-grid">${others.map(panel).join('')}</section>
+    <section class="my-hand">${mine < 0 ? '' : panel(players[mine])}</section>`;
 }
 
 // Make `parent` hold the same content as `source`, touching only what differs.
@@ -755,11 +760,6 @@ function render() {
   } else {
     appEl.innerHTML = gameHtml();
   }
-  const asking = ui.screen === 'game' && canHit();
-  if (asking && !ui.asking) showOwnCards(prefersReducedMotion() ? 'instant' : 'smooth');
-  // Stop a scroll that is still going, or the drawn card would miss its place.
-  if (!asking && ui.asking) window.scrollTo({ top: window.scrollY, behavior: 'instant' });
-  ui.asking = asking;
   const modalKey = ui.modal && `${lang}:${ui.modal}:${!!state && state.phase !== 'lobby'}`;
   if (modalKey !== ui.modalKey) {
     ui.modalKey = modalKey;
@@ -1036,9 +1036,7 @@ function gameHtml(patching = false) {
       ${pileHtml('discard')}
     </section>
 
-    <section class="players-grid">
-      ${playerPanelsHtml(patching)}
-    </section>
+    ${playerPanelsHtml(patching)}
 
     ${tableFooterHtml()}
     ${askHtml()}
@@ -1103,6 +1101,7 @@ function playerHtml(p) {
     targetable ? 'is-targetable' : eligible ? 'is-eligible' : '',
     isWinner ? 'is-winner' : '',
     isTied ? 'is-tied' : '',
+    p.flip7 ? 'is-flip7' : '',
     nums.length === 6 && p.status === 'active' ? 'is-close' : '',
   ]
     .filter(Boolean)
@@ -1110,42 +1109,27 @@ function playerHtml(p) {
 
   return `
   <article class="${classes}" data-player-id="${esc(p.id)}" ${targetable ? `data-action="choose-target" aria-label="${esc(`${targetLabel}: ${p.name}`)}" role="button" tabindex="0"` : ''}>
-    <div class="p-head">
-      <span class="avatar" style="background:${avatarColor(p.id)}">${esc(initials(p.name))}</span>
-      <div class="p-name">
-        <span class="name-text">${esc(p.name)}</span>
-        ${isMe ? tagHtml('you-tag', 'user', say('You')) : ''}
-        ${p.isBot ? tagHtml('bot-tag', 'bot', say('Bot')) : ''}
-        ${p.isHost ? `<span class="crown" title="${t('Host')}">👑</span>` : ''}
-      </div>
-      <div class="p-head-right">
-        ${p.connected === false ? tagHtml('away-tag', 'offline', say('Away')) : ''}
-        ${isTurn && p.status === 'active' ? tagHtml('status-pill turn', 'play', say('Playing now')) : ''}
-        ${st.icon ? tagHtml(`status-pill ${st.cls}`, st.icon, st.label) : `<span class="sr-only">${st.label}</span>`}
-      </div>
+    <span class="avatar" style="background:${avatarColor(p.id)}">${esc(initials(p.name))}</span>
+    <div class="p-status">
+      ${p.connected === false ? tagHtml('status-pill away', 'offline', say('Away')) : ''}
+      ${isTurn && p.status === 'active' ? tagHtml('status-pill turn', 'play', say('Playing now')) : ''}
+      ${st.icon ? tagHtml(`status-pill ${st.cls}`, st.icon, st.label) : `<span class="sr-only">${st.label}</span>`}
     </div>
-
-    <div class="p-body">
-      <div class="score-box">
-        <div class="total-score">
-          <span class="sr-only">${say('Total')}</span><span class="total-num">${p.totalScore}</span>
-          <div class="progress-bar" title="${p.totalScore} / ${state.targetScore}" style="--progress:${progressPct(p.totalScore)}%">
-            <i></i>
-          </div>
-        </div>
-        <span class="round-chip ${lineClass}${banked ? ' banked' : ''}" title="${t('This round')}">${roundText}</span>
-      </div>
-      <div class="cards-zone">
-        <div class="mods-row">${others.map(extraCardHtml).join('')}</div>
-        <div class="num-row">
-          ${
-            nums.length
-              ? nums.map((c) => cardHtml(c, dup !== undefined && c.value === dup ? 'dup' : '')).join('')
-              : '<span class="card-slot" aria-hidden="true"></span>'
-          }
-        </div>
-      </div>
+    <div class="p-name">
+      <span class="name-text">${esc(p.name)}</span>
+      <span class="sr-only">${[isMe && say('You'), p.isBot && say('Bot'), p.isHost && say('Host')].filter(Boolean).join(', ')}</span>
     </div>
+    <div class="total-score"><span class="sr-only">${say('Total')}</span><span class="total-num">${p.totalScore}</span></div>
+    <div class="cards-zone" title="${t('{n} of 7 number cards', { n: nums.length })}">
+      <span class="sr-only">${say('{n} of 7 number cards', { n: nums.length })}</span>
+      <div class="num-row">
+        ${nums.map((c) => cardHtml(c, dup !== undefined && c.value === dup ? 'dup' : '')).join('')}
+        ${'<span class="card-slot" aria-hidden="true"></span>'.repeat(Math.max(0, 7 - nums.length))}
+      </div>
+      <div class="mods-row">${others.map(extraCardHtml).join('')}</div>
+    </div>
+    <span class="round-chip ${lineClass}${banked ? ' banked' : ''}" title="${t('This round')}">${roundText}</span>
+    <div class="progress-bar" title="${p.totalScore} / ${state.targetScore}" style="--progress:${progressPct(p.totalScore)}%"><i></i></div>
 
     ${p.status === 'busted' ? `<span class="bust-stamp">${icon('bust')}</span>` : ''}
     ${p.flip7 ? `<span class="flip7-stamp"><b>7</b>${icon('star')}<b>+15</b></span>` : ''}
@@ -1153,13 +1137,6 @@ function playerHtml(p) {
     ${isWinner ? `<span class="win-badge">${icon('trophy')}</span>` : ''}
     ${isTied ? `<span class="win-badge tied">${icon('scales')}</span>` : ''}
     ${targetable ? `<span class="target-badge" aria-hidden="true">${cardHtml({ kind: 'action', value: pending.action })}${icon('tap')}</span>` : ''}
-
-    <div class="p-foot">
-      <div class="dots" title="${t('{n} of 7 number cards', { n: nums.length })}">
-        ${Array.from({ length: 7 }, (_, i) => `<span class="dot ${i < nums.length ? 'on' : ''} ${p.flip7 ? 'gold' : ''}"></span>`).join('')}
-        <span class="sr-only">${say('{n} of 7 number cards', { n: nums.length })}</span>
-      </div>
-    </div>
   </article>`;
 }
 
@@ -1330,24 +1307,6 @@ function askHtml() {
       </button>
     </div>
   </section>`;
-}
-
-// Scroll the player's own cards into the part of the table that the bars and
-// the draw or stop question leave free.
-function showOwnCards(behavior) {
-  const ask = document.querySelector('.ask');
-  const panel = document.querySelector('.player.is-me');
-  if (!ask || !panel) return;
-  const gap = 10;
-  const strip = document.querySelector('.table-strip');
-  const stripTop = parseFloat(getComputedStyle(strip).top); // NaN unless it sticks to the top
-  const top = gap + (stripTop ? stripTop + strip.offsetHeight : document.querySelector('.gamebar').offsetHeight);
-  const bottom = ask.offsetTop - gap;
-  // On a very short screen the cards matter more than the rest of the panel.
-  const fits = panel.offsetHeight <= bottom - top;
-  const rect = (fits ? panel : panel.querySelector('.cards-zone')).getBoundingClientRect();
-  const move = rect.top < top ? rect.top - top : Math.min(rect.top - top, Math.max(0, rect.bottom - bottom));
-  if (Math.abs(move) > 1) window.scrollBy({ top: move, behavior });
 }
 
 function tableFooterHtml() {
@@ -1652,7 +1611,7 @@ function applyEventToView(ev) {
 function captureDiscardCards() {
   if (prefersReducedMotion()) return [];
   const cards = [];
-  for (const el of document.querySelectorAll('.players-grid [data-card-id]')) {
+  for (const el of document.querySelectorAll('.player [data-card-id]')) {
     const style = getComputedStyle(el);
     if (style.visibility === 'hidden' || style.display === 'none') continue;
     const rect = el.getBoundingClientRect();
@@ -1711,7 +1670,7 @@ function playerNode(playerId) {
 
 function tableCardNode(cardId) {
   return cardId
-    ? document.querySelector(`.players-grid [data-card-id="${CSS.escape(cardId)}"]`)
+    ? document.querySelector(`.player [data-card-id="${CSS.escape(cardId)}"]`)
     : null;
 }
 
@@ -1951,11 +1910,10 @@ function progressPct(total) {
 // Turn a round score into the stretch of progress bar it adds: it flies up,
 // squashes to the size of that stretch and takes on the bar's color.
 function morphScoreIntoBar(node, from, to) {
-  const box = node?.querySelector('.score-box');
   const chip = node?.querySelector('.round-chip');
   const track = node?.querySelector('.progress-bar');
-  if (!box || !chip || !track) return;
-  const b = box.getBoundingClientRect();
+  if (!chip || !track) return;
+  const b = node.getBoundingClientRect();
   const c = chip.getBoundingClientRect();
   const t = track.getBoundingClientRect();
   if (!c.width || !t.width) return;
@@ -1970,11 +1928,11 @@ function morphScoreIntoBar(node, from, to) {
   const el = document.createElement('span');
   el.className = 'score-morph';
   el.setAttribute('aria-hidden', 'true');
-  el.style.cssText = `left:${c.left - b.left - box.clientLeft}px;top:${c.top - b.top}px;width:${c.width}px;height:${c.height}px`;
+  el.style.cssText = `left:${c.left - b.left - node.clientLeft}px;top:${c.top - b.top - node.clientTop}px;width:${c.width}px;height:${c.height}px`;
   const label = chip.cloneNode(true);
   const fill = document.createElement('i');
   el.append(fill, label);
-  box.appendChild(el);
+  node.appendChild(el);
   chip.style.visibility = 'hidden';
 
   const timing = { duration: MORPH_MS, easing: 'cubic-bezier(.5,0,.25,1)', fill: 'both' };
@@ -2070,7 +2028,7 @@ function showEventFx(ev) {
   }
   if (ev.type === 'bust') {
     flashClass(node, 'fx-bust', 950);
-    flashClass(node?.querySelector('.num-row .card:last-child'), 'busting', 950);
+    flashClass([...(node?.querySelectorAll('.num-row .card') || [])].at(-1), 'busting', 950);
     burstAt(node);
     playSound('bust');
     shake();
@@ -2109,6 +2067,7 @@ function showEventFx(ev) {
     return 900;
   }
   if (ev.type === 'flip7') {
+    flashClass(node, 'fx-flip7', 1600);
     playSound('flip7');
     celebrate(60);
     return 900;
@@ -2514,7 +2473,6 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && fxActive()) skipToLatest();
 });
 
-window.addEventListener('resize', () => showOwnCards('instant'));
 
 setInterval(() => {
   document.querySelectorAll('[data-auto-at]').forEach((el) => {

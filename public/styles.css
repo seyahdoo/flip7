@@ -864,11 +864,13 @@ a {
   pointer-events: none;
   animation: fadeIn 0.18s ease;
 }
-.asking .player.is-me {
-  z-index: 21;
+@keyframes handUp {
+  from {
+    transform: translateY(calc(var(--ask-height) - 107px));
+  }
 }
 body:has(.ask) .toasts {
-  bottom: calc(var(--ask-height) + 16px + env(safe-area-inset-bottom));
+  bottom: calc(var(--ask-height) + 164px + env(safe-area-inset-bottom));
 }
 .action-btn {
   border: 2.5px solid var(--ink);
@@ -997,31 +999,6 @@ body:has(.ask) .toasts {
 /* ============================================================
     Player View with Progress Bar
     ============================================================ */
-.player-status {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.p-body {
-  display: flex;
-  gap: 10px;
-}
-
-.score-box {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-
-.total-score {
-  font-family: var(--display);
-  font-size: clamp(28px, 5vw, 36px);
-  line-height: 0.9;
-  color: var(--ink);
-}
-
 .progress-bar {
   height: 8px;
   border: 1.5px solid rgba(26, 23, 19, 0.18);
@@ -1038,17 +1015,6 @@ body:has(.ask) .toasts {
   background: linear-gradient(90deg, var(--orange), var(--yellow));
   border-radius: inherit;
   transition: width 0.4s cubic-bezier(0.35, 0, 0.25, 1);
-}
-
-.round-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 9px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: rgba(26, 23, 19, 0.45);
 }
 
 /* ============================================================
@@ -1239,58 +1205,81 @@ body:has(.ask) .toasts {
 /* ============================================================
    Player grid
    ============================================================ */
+/* Everyone else is a slim row. My own hand is big and stays at the bottom, just
+   above the turn bar or the draw or stop pop-up. */
 .players-grid {
+  --card-w: 30px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(292px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(330px, 440px));
+  justify-content: center;
+  gap: 10px;
   margin-top: 16px;
-  align-items: start;
+}
+.my-hand {
+  position: sticky;
+  bottom: 12px;
+  z-index: 24;
+  width: min(560px, 100%);
+  margin: 14px auto 0;
+}
+.my-hand:empty {
+  display: none;
+}
+/* Rows that scroll by don't show in the gap below the hand. */
+.my-hand::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 50% 0 -14px;
+  background: var(--paper);
+}
+.asking .my-hand::after {
+  background: linear-gradient(rgba(24, 19, 14, 0.28) 0 100%), var(--paper);
+}
+.asking .my-hand {
+  z-index: 21;
+  bottom: calc(var(--ask-height) + 9px + env(safe-area-inset-bottom));
 }
 .player {
+  --radius: 14px;
   position: relative;
   border: 2.5px solid var(--ink);
   border-radius: var(--radius);
   background: var(--white);
-  box-shadow: 0 4px 0 rgba(26, 23, 19, 0.16);
-  padding: 13px 14px 11px;
+  box-shadow: 0 3px 0 rgba(26, 23, 19, 0.16);
   transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.2s;
   overflow: hidden;
   min-width: 0;
-  min-height: 190px;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
+  display: grid;
+  align-items: center;
 }
-.player::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(150deg, rgba(255, 211, 54, 0.06), transparent 55%);
-  pointer-events: none;
+.players-grid .player {
+  grid-template: 'avatar name cards chip' auto 'avatar total cards chip' auto / auto 74px minmax(0, 1fr) auto;
+  column-gap: 7px;
+  padding: 6px 8px 11px;
+}
+.my-hand .player {
+  grid-template:
+    'avatar name mods chip total' auto
+    'bar bar bar bar bar' auto
+    'cards cards cards cards cards' auto / auto fit-content(36%) minmax(0, 1fr) auto auto;
+  gap: 8px;
+  padding: 9px 11px 11px;
+  background: #fffdf5;
 }
 .player.is-turn {
   background: #fff7dd;
   border-color: var(--orange);
-  box-shadow: 0 5px 0 var(--ink), 0 0 0 4px rgba(255, 107, 44, 0.2);
-  transform: translateY(-2px);
 }
-.player.is-me {
-  background: #fffdf5;
-}
-.player.is-me.is-turn {
+.my-hand .player.is-turn {
   background: #fff4cf;
 }
-.player.is-away {
+.player.is-away > * {
   opacity: 0.7;
 }
 .player.status-frozen {
   background: linear-gradient(160deg, #f2fcff, #dcf5ff);
   border-color: #3a9fbb;
-}
-.player.status-frozen::before {
-  background-image: radial-gradient(rgba(58, 159, 187, 0.13) 1px, transparent 1px);
-  background-size: 14px 14px;
 }
 .player.status-stayed {
   background: linear-gradient(160deg, #f8fff4, #e8f9df);
@@ -1300,30 +1289,26 @@ body:has(.ask) .toasts {
   background: #f6f0ea;
   border-color: #b9a99a;
 }
-.player.status-busted .num-row .card,
-.player.status-busted .mods-row {
+.player.status-busted .num-row > *,
+.player.status-busted .mods-row > * {
   opacity: 0.42;
   filter: grayscale(0.55);
+}
+.player.is-flip7 {
+  background: linear-gradient(160deg, #fffbe6, #ffe88a);
+  border-color: var(--yellow-deep);
 }
 .player.is-targetable {
   cursor: pointer;
   border-color: var(--orange);
 }
 .player.is-targetable:hover {
-  transform: translateY(-4px) scale(1.008);
   background: #fff1d8;
-  box-shadow: 0 8px 0 var(--ink), 0 0 0 6px rgba(255, 107, 44, 0.2);
 }
 .player.is-eligible:not(.is-targetable) {
   border-style: dashed;
 }
 
-.p-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
 .avatar {
   width: 34px;
   height: 34px;
@@ -1338,130 +1323,86 @@ body:has(.ask) .toasts {
   box-shadow: 0 2px 0 rgba(26, 23, 19, 0.16);
   text-transform: uppercase;
 }
-.p-name {
-  font-weight: 900;
-  font-size: 14.5px;
-  line-height: 1.1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 5px;
+.player > .avatar {
+  grid-area: avatar;
 }
-.p-name .name-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.you-tag {
-  flex: 0 0 auto;
-  border: 1.5px solid var(--ink);
-  border-radius: 4px;
-  background: var(--yellow);
-  padding: 1px 4px;
-  font-size: 8px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-}
-.bot-tag {
-  flex: 0 0 auto;
-  border: 1.5px solid var(--ink);
-  border-radius: 4px;
-  background: #b9e7ff;
-  padding: 1px 4px;
-  font-size: 8px;
-  font-weight: 900;
-  letter-spacing: 0.08em;
-}
-.crown {
-  flex: 0 0 auto;
-  font-size: 13px;
-  line-height: 1;
-}
-.p-head-right {
-  margin-inline-start: auto;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex: 0 0 auto;
+/* Status badges sit on the avatar's edge. */
+.p-status {
+  grid-area: avatar;
+  position: relative;
+  align-self: center;
+  width: 34px;
+  height: 34px;
 }
 .status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border: 1.5px solid rgba(26, 23, 19, 0.18);
-  border-radius: 999px;
-  padding: 3px 7px;
-  font-size: 9px;
-  font-weight: 900;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  background: rgba(255, 255, 255, 0.7);
-  white-space: nowrap;
+  position: absolute;
+  inset-inline-end: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  color: #fff;
 }
-.status-pill.active {
-  background: #fff2cf;
-  border-color: #e4bf5d;
-  color: #6d4b00;
+.status-pill .icon {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.6;
+}
+.status-pill.turn {
+  background: var(--orange);
 }
 .status-pill.stayed {
-  background: #e4f8dc;
-  border-color: #93cd84;
-  color: #215f16;
+  background: #2f8f43;
 }
 .status-pill.frozen {
-  background: #dff5ff;
-  border-color: #8dc9dd;
-  color: #135c72;
+  background: #2c86a1;
 }
 .status-pill.busted {
-  background: #ffe4e4;
-  border-color: #e6a4a4;
-  color: #961d1d;
+  background: #d33636;
 }
 .status-pill.flip7 {
   background: var(--yellow);
-  border-color: var(--ink);
   color: var(--ink);
 }
-
-.p-body {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  flex: 1;
-  min-height: 0;
+.status-pill.away {
+  bottom: auto;
+  top: -5px;
+  background: #a35400;
 }
-.score-box {
-  --score-size: 33px;
-  position: relative;
-  flex: 0 0 auto;
-  min-width: 60px;
-  border-inline-end: 2px solid rgba(26, 23, 19, 0.1);
-  padding-inline-end: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+.p-name {
+  grid-area: name;
+  min-width: 0;
+  font-weight: 900;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.name-text {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .total-score {
+  grid-area: total;
   font-family: var(--display);
-  font-size: var(--score-size);
-  line-height: 0.86;
-  letter-spacing: -0.01em;
+  font-size: 22px;
+  line-height: 1;
 }
 .round-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  border-radius: 6px;
-  padding: 3px 5px;
-  font-size: 9.5px;
-  font-weight: 900;
+  grid-area: chip;
+  justify-self: end;
+  min-width: 36px;
+  border-radius: 7px;
+  padding: 4px 5px;
+  font-family: var(--display);
+  font-size: 16px;
   line-height: 1.1;
+  text-align: center;
   background: var(--paper-2);
   color: rgba(26, 23, 19, 0.7);
-  width: fit-content;
 }
 .round-chip.plus {
   background: #e2f8df;
@@ -1475,125 +1416,150 @@ body:has(.ask) .toasts {
   background: var(--yellow);
   color: var(--ink);
 }
-.cards-zone {
+.player .progress-bar {
+  grid-area: bar;
   min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
 }
-.mods-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 4px;
-  min-height: 58px; /* Card height clamp minimum (42px) + gap */
+.players-grid .progress-bar {
+  grid-area: auto; /* or it would sit in a cell of its own */
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  border: 0;
+  border-radius: 0 0 11px 11px;
 }
-.mods-row .card.mod-mini {
-  width: clamp(30px, 5.2vw, 39px);
-  height: clamp(42px, 7.3vw, 55px);
-  border-radius: 6px;
+.players-grid .progress-bar i {
+  border-radius: 0;
 }
-.mods-row .card.mod-mini .big {
-  font-size: clamp(14px, 2.4vw, 19px);
+
+/* One line of cards. With many of them the columns get narrower than a card, so
+   the cards overlap instead of wrapping. */
+.players-grid .cards-zone {
+  grid-area: cards;
+  min-width: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, calc(var(--card-w) + 3px));
+}
+.players-grid :is(.num-row, .mods-row),
+.my-hand .cards-zone {
+  display: contents;
+}
+.players-grid .mods-row .card:last-child {
+  justify-self: end;
+}
+.player :is(.card, .card-slot) {
+  width: var(--card-w);
+  height: calc(var(--card-w) * 1.4);
+  border-radius: 5px;
+}
+.player .card .big {
+  font-size: calc(var(--card-w) * 0.56);
   letter-spacing: -0.02em;
 }
-.num-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  min-height: 58px; /* Card height clamp minimum (42px) + gap */
+.player .card.mod .big {
+  font-size: calc(var(--card-w) * 0.5);
 }
-.num-row .card {
-  width: clamp(30px, 5.2vw, 39px);
-  height: clamp(42px, 7.3vw, 55px);
-  border-radius: 6px;
+.players-grid .card :is(.corner, .inner) {
+  display: none;
 }
-.num-row .card .big {
-  font-size: clamp(15px, 2.6vw, 21px);
+.card-slot {
+  border: 1.5px dashed rgba(26, 23, 19, 0.2);
 }
-.num-row .card .corner {
-  font-size: 7px;
+.my-hand .num-row {
+  grid-area: cards;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
 }
-.num-row .card .corner.tl {
-  top: 2px;
-  left: 3px;
+.my-hand .num-row > * {
+  width: 100%;
+  height: 64px;
+  border-radius: 8px;
 }
-.num-row .card .corner.br {
-  bottom: 2px;
-  right: 3px;
+.my-hand .num-row .card .big {
+  font-size: 25px;
 }
-.bust-stamp {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(-9deg);
-  border: 3px solid #c22b2b;
-  border-radius: 7px;
-  color: #c22b2b;
-  background: rgba(255, 244, 235, 0.82);
-  padding: 4px 12px;
-  font-family: var(--display);
-  font-size: 22px;
-  letter-spacing: 0.06em;
-  z-index: 4;
-  pointer-events: none;
-  box-shadow: 0 2px 0 rgba(194, 43, 43, 0.18);
+.my-hand .num-row .card .corner {
+  font-size: 9px;
 }
+.my-hand .mods-row {
+  --card-w: 27px;
+  grid-area: mods;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, calc(var(--card-w) + 3px));
+  justify-content: end;
+}
+.my-hand .mods-row .card:last-child {
+  justify-self: end;
+}
+.my-hand .p-name {
+  font-size: 15px;
+}
+.my-hand .total-score {
+  font-size: 32px;
+}
+.my-hand .round-chip {
+  font-size: 21px;
+}
+/* A phone on its side has no room for a hand that stays, except to decide. */
+@media (max-height: 500px) {
+  .game:not(.asking) .my-hand {
+    position: relative;
+    bottom: auto;
+  }
+  .my-hand .player {
+    gap: 5px;
+    padding: 6px 11px 8px;
+  }
+  .my-hand .num-row > * {
+    height: 40px;
+  }
+}
+
+/* Stamps show for a moment; the badge and the colors say the same afterwards. */
+.bust-stamp,
 .flip7-stamp {
   position: absolute;
   top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(-7deg);
+  left: 60%;
+  transform: translate(-50%, -50%) rotate(-9deg);
+  z-index: 4;
+  display: none;
+  pointer-events: none;
+}
+.bust-stamp {
+  border: 3px solid #c22b2b;
+  border-radius: 7px;
+  color: #c22b2b;
+  background: rgba(255, 244, 235, 0.9);
+  padding: 3px;
+}
+.bust-stamp .icon {
+  width: 32px;
+  height: 32px;
+}
+.flip7-stamp {
+  align-items: center;
+  gap: 5px;
   border: 3px solid var(--ink);
   border-radius: 8px;
-  color: var(--ink);
   background: var(--yellow);
-  padding: 4px 11px;
+  padding: 3px 11px;
   font-family: var(--display);
-  font-size: 17px;
-  letter-spacing: 0.04em;
-  z-index: 4;
-  pointer-events: none;
-  box-shadow: 0 3px 0 rgba(26, 23, 19, 0.2);
+  font-size: 22px;
   white-space: nowrap;
 }
-.p-foot {
+.flip7-stamp b {
+  font-weight: 400;
+}
+.fx-bust .bust-stamp {
+  display: grid;
+}
+.fx-flip7 .flip7-stamp {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 2px;
-}
-.dots {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.dot {
-  width: 8px;
-  height: 8px;
-  border: 1.2px solid rgba(26, 23, 19, 0.34);
-  border-radius: 50%;
-  background: transparent;
-}
-.dot.on {
-  background: var(--orange);
-  border-color: var(--ink);
-}
-.dot.on.gold {
-  background: var(--yellow);
-}
-.away-tag {
-  font-size: 9px;
-  font-weight: 900;
-  color: #a35400;
-  background: #fff0c0;
-  border: 1px solid #e4bf5d;
-  border-radius: 999px;
-  padding: 2px 6px;
-  white-space: nowrap;
+  animation: stampSlam 0.5s cubic-bezier(0.2, 1.4, 0.35, 1) both;
 }
 
 /* ============================================================
@@ -2467,12 +2433,12 @@ body.shake .app {
     gap: 10px;
     /* At the bottom, where a thumb reaches it. Sticky rather than fixed, so the
        screen shake can't throw it out of place. */
-    order: 1;
+    order: 2;
     position: sticky;
     bottom: 0;
     z-index: 25;
     padding: 12px 0 calc(8px + env(safe-area-inset-bottom));
-    margin-top: auto;
+    margin-top: 0;
     background: linear-gradient(rgba(255, 248, 232, 0), var(--paper) 14px);
   }
   /* The pop-up covers the bar, so dim the edge that shows below it. */
@@ -2510,20 +2476,47 @@ body.shake .app {
     height: 56px;
   }
   .players-grid {
-    grid-template-columns: 1fr;
-    gap: 11px;
-    /* The bar below covers the rest of the pop-up's height. */
-    margin-bottom: calc(var(--ask-height) - 96px);
+    --card-w: clamp(19px, 5.9vw, 30px);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    margin-top: 10px;
   }
-  .player {
-    min-height: 170px;
+  .players-grid .player {
+    grid-template-columns: auto 62px minmax(0, 1fr) auto;
+    column-gap: 6px;
+    padding: 4px 6px 8px;
   }
-  .num-row, .mods-row {
-    min-height: 58px; /* Card height clamp minimum + gap */
+  .players-grid .player > .avatar,
+  .players-grid .p-status {
+    width: 30px;
+    height: 30px;
+    font-size: 14px;
   }
-  .num-row .card {
-    width: clamp(33px, 8.2vw, 40px);
-    height: clamp(46px, 11.4vw, 56px);
+  .players-grid .p-name {
+    font-size: 12px;
+  }
+  .players-grid .total-score {
+    font-size: 19px;
+  }
+  .players-grid .round-chip {
+    font-size: 14px;
+    padding: 4px 3px;
+  }
+  /* The turn bar below is 116px high. */
+  .my-hand {
+    order: 1;
+    bottom: calc(116px + env(safe-area-inset-bottom));
+    margin-top: auto;
+  }
+  .table-footer {
+    margin-top: 10px;
+  }
+  .asking .my-hand {
+    animation: handUp 0.24s cubic-bezier(0.2, 1.2, 0.4, 1);
+  }
+  /* Room to scroll the last row clear of the hand, which moves up here. */
+  .asking .players-grid {
+    margin-bottom: calc(var(--ask-height) - 107px);
   }
   .table-footer {
     flex-direction: column;
@@ -2531,6 +2524,9 @@ body.shake .app {
   }
   .toasts {
     bottom: calc(124px + env(safe-area-inset-bottom));
+  }
+  body:has(.my-hand > *) .toasts {
+    bottom: calc(272px + env(safe-area-inset-bottom));
   }
   .modal-open .toasts {
     bottom: 18px;
@@ -2570,12 +2566,6 @@ body.shake .app {
   .gamebar-actions .btn-icon {
     width: 36px;
     height: 36px;
-  }
-  .p-name {
-    font-size: 13px;
-  }
-  .score-box {
-    --score-size: 29px;
   }
 }
 
@@ -2817,31 +2807,6 @@ body.shake .app {
 }
 
 /* Player panels */
-.you-tag,
-.bot-tag,
-.away-tag {
-  display: inline-grid;
-  place-items: center;
-  padding: 2px;
-}
-.you-tag .icon,
-.bot-tag .icon,
-.away-tag .icon {
-  width: 13px;
-  height: 13px;
-}
-.status-pill {
-  padding: 4px;
-}
-.status-pill .icon {
-  width: 17px;
-  height: 17px;
-}
-.status-pill.turn {
-  background: var(--orange);
-  border-color: var(--ink);
-  color: #fff;
-}
 /* Rings around a panel: they sit outside its edge, so it can't clip them. */
 .player.is-turn,
 .player.is-targetable,
@@ -2856,12 +2821,13 @@ body.shake .app {
   content: '';
   position: absolute;
   inset: -2.5px;
+  z-index: -1;
   border-radius: var(--radius);
   pointer-events: none;
   opacity: 0;
 }
 .player.is-turn::after {
-  box-shadow: 0 5px 0 var(--ink), 0 0 0 8px rgba(255, 107, 44, 0.3);
+  box-shadow: 0 0 0 6px rgba(255, 107, 44, 0.4);
   animation: glowIn 1.5s ease-in-out infinite;
 }
 .player.is-targetable::after {
@@ -2888,12 +2854,6 @@ body.shake .app {
     opacity: 1;
   }
 }
-.round-chip {
-  font-family: var(--display);
-  font-size: var(--score-size);
-  font-weight: 400;
-  letter-spacing: 0;
-}
 .round-chip.banked {
   visibility: hidden;
 }
@@ -2918,55 +2878,27 @@ body.shake .app {
   border-radius: 6px;
   background: linear-gradient(90deg, var(--orange), var(--yellow));
 }
-.card-slot {
-  width: clamp(30px, 5.2vw, 39px);
-  height: clamp(42px, 7.3vw, 55px);
-  border: 1.5px dashed rgba(26, 23, 19, 0.25);
-  border-radius: 6px;
-}
 .player.status-busted .num-row .card.dup {
   opacity: 1;
   filter: none;
   outline: 3px solid var(--red);
   outline-offset: 1px;
 }
-.bust-stamp {
-  top: 38%;
-  left: 72%;
-  display: grid;
-  padding: 5px;
-}
-.bust-stamp .icon {
-  width: 40px;
-  height: 40px;
-}
-.flip7-stamp {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 24px;
-}
-.flip7-stamp b {
-  font-weight: 400;
-}
-.dot {
-  width: 11px;
-  height: 11px;
-}
-.player.is-close .dot:not(.on) {
+/* One more number is Flip 7. */
+.player.is-close .card-slot {
   border-color: var(--orange);
   background: var(--yellow);
-  animation: lastDot 0.8s ease-in-out infinite;
+  animation: lastSlot 0.8s ease-in-out infinite;
 }
-@keyframes lastDot {
+@keyframes lastSlot {
   50% {
-    transform: scale(1.5);
+    transform: scale(1.12);
   }
 }
 .target-badge {
-  position: absolute;
-  inset-inline-end: 10px;
-  bottom: 8px;
+  /* On the avatar, so the cards and the scores stay readable. */
+  grid-area: avatar;
+  justify-self: center;
   z-index: 5;
   display: flex;
   align-items: flex-end;
@@ -2975,45 +2907,48 @@ body.shake .app {
   animation: tapHere 0.9s ease-in-out infinite;
 }
 .target-badge .card {
-  width: 34px;
-  height: 47px;
-  border-radius: 6px;
+  --card-w: 25px;
 }
 .target-badge > .icon {
-  width: 30px;
-  height: 30px;
-  margin: 0 0 -4px -12px;
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  inset-inline-end: -10px;
+  bottom: -6px;
   fill: #fff;
 }
 @keyframes tapHere {
   50% {
-    transform: translateY(-6px);
+    transform: translateY(-3px);
   }
 }
 .player.is-winner {
   border-color: var(--yellow-deep);
   background: linear-gradient(160deg, #fffbe6, #ffe88a);
-  box-shadow: 0 5px 0 var(--ink), 0 0 0 5px rgba(255, 211, 54, 0.6);
+  box-shadow: 0 0 0 5px rgba(255, 211, 54, 0.6);
 }
 .player.is-tied {
   border-color: var(--yellow-deep);
   box-shadow: 0 5px 0 var(--ink), 0 0 0 5px rgba(255, 211, 54, 0.35);
 }
+/* The badge takes the place of the round's points. */
+.player:is(.is-winner, .is-tied) .round-chip {
+  visibility: hidden;
+}
 .win-badge {
-  position: absolute;
-  inset-inline-end: 10px;
-  bottom: 8px;
+  grid-area: chip;
+  justify-self: center;
   z-index: 5;
   display: grid;
-  padding: 7px;
+  padding: 4px;
   border: 2.5px solid var(--ink);
   border-radius: 50%;
   background: var(--yellow);
   animation: winDrop 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
 .win-badge .icon {
-  width: 34px;
-  height: 34px;
+  width: 21px;
+  height: 21px;
 }
 .win-badge.tied .icon {
   animation: tilt 1.6s ease-in-out infinite;
@@ -3030,8 +2965,8 @@ body.shake .app {
   color: #215f16;
 }
 .fx-hand .icon {
-  width: 84px;
-  height: 84px;
+  width: 46px;
+  height: 46px;
   fill: #e4f8dc;
   animation: handStop 0.85s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
@@ -3194,8 +3129,13 @@ html:is(:lang(ar), :lang(hi)) :not(.input) {
 [dir='rtl'] .icon-arrow {
   scale: -1 1;
 }
-[dir='rtl'] .bust-stamp {
-  left: 28%;
+[dir='rtl'] :is(.bust-stamp, .flip7-stamp) {
+  left: 40%;
+}
+/* Cut a long name at its end, whichever way it is written. */
+[dir='rtl'] .player .name-text {
+  unicode-bidi: plaintext;
+  text-align: right;
 }
 [dir='rtl'] .total-num {
   transform-origin: 100% 50%;
