@@ -1060,6 +1060,8 @@ function playerHtml(p) {
   const settled = !view && !fxActive();
   const isWinner = settled && state.phase === 'gameEnd' && !!state.winners?.includes(p.id);
   const isTied = settled && tiedPlayers().includes(p);
+  // Once the round is counted, these points are part of the total.
+  const banked = settled && ['roundEnd', 'gameEnd'].includes(state.phase) && p.status !== 'busted' && roundScore > 0;
   const targetLabel = pending
     ? pending.type === 'sc-give'
       ? isMe
@@ -1103,11 +1105,11 @@ function playerHtml(p) {
       <div class="score-box">
         <div class="total-score">
           <span class="sr-only">Total</span><span class="total-num">${p.totalScore}</span>
-          <div class="progress-bar" title="${p.totalScore} / ${state.targetScore}" style="--progress:${((p.totalScore / state.targetScore) * 100).toFixed(1)}%">
+          <div class="progress-bar" title="${p.totalScore} / ${state.targetScore}" style="--progress:${progressPct(p.totalScore)}%">
             <i></i>
           </div>
         </div>
-        <span class="round-chip ${lineClass}" title="This round">${roundText}</span>
+        <span class="round-chip ${lineClass}${banked ? ' banked' : ''}" title="This round">${roundText}</span>
       </div>
       <div class="cards-zone">
         <div class="mods-row">${others.map(extraCardHtml).join('')}</div>
@@ -1853,7 +1855,51 @@ function stampHand(node) {
   setTimeout(() => el.remove(), 900);
 }
 
-// Pour every player's round points into their total. Returns how long it takes.
+const MORPH_MS = 800;
+
+function progressPct(total) {
+  return ((total / state.targetScore) * 100).toFixed(1);
+}
+
+// Turn a round score into the stretch of progress bar it adds: it flies up,
+// squashes to the size of that stretch and takes on the bar's color.
+function morphScoreIntoBar(node, from, to) {
+  const box = node?.querySelector('.score-box');
+  const chip = node?.querySelector('.round-chip');
+  const track = node?.querySelector('.progress-bar');
+  if (!box || !chip || !track) return;
+  const b = box.getBoundingClientRect();
+  const c = chip.getBoundingClientRect();
+  const t = track.getBoundingClientRect();
+  if (!c.width || !t.width) return;
+  const start = Math.min(1, from / state.targetScore);
+  const end = Math.min(1, to / state.targetScore);
+  const width = Math.max(4, (end - start) * t.width);
+  const left = Math.min(t.left + start * t.width, t.right - width);
+
+  const el = document.createElement('span');
+  el.className = 'score-morph';
+  el.setAttribute('aria-hidden', 'true');
+  el.style.cssText = `left:${c.left - b.left}px;top:${c.top - b.top}px;width:${c.width}px;height:${c.height}px`;
+  const label = chip.cloneNode(true);
+  const fill = document.createElement('i');
+  el.append(fill, label);
+  box.appendChild(el);
+  chip.style.visibility = 'hidden';
+
+  const timing = { duration: MORPH_MS, easing: 'cubic-bezier(.5,0,.25,1)', fill: 'both' };
+  const move = `translate(${left - c.left}px, ${t.top - c.top}px) scale(${width / c.width}, ${t.height / c.height})`;
+  el.animate(
+    [{ transform: 'none' }, { transform: 'translateY(3px) scale(1.12)', offset: 0.25 }, { transform: move }],
+    timing,
+  );
+  label.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0, offset: 0.95 }, { opacity: 0 }], timing);
+  fill.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 0.6, offset: 0.7 }, { opacity: 1, offset: 0.95 }, { opacity: 1 }], timing);
+  setTimeout(() => el.remove(), MORPH_MS + 40);
+}
+
+// Morph every player's round points into their progress bar, then count up
+// their total. Returns how long it takes.
 function countUpTotals() {
   if (!view || prefersReducedMotion()) return 0;
   const shown = view;
@@ -1861,25 +1907,40 @@ function countUpTotals() {
     .map((p) => ({ p, from: p.totalScore, to: playerById(p.id)?.totalScore ?? p.totalScore }))
     .filter((r) => r.to !== r.from);
   if (!rows.length) return 0;
-  const dur = 900;
-  const start = performance.now();
-  for (const { p } of rows) playerNode(p.id)?.querySelector('.round-chip')?.classList.add('pouring');
-  const step = (now) => {
+  for (const { p, from, to } of rows) morphScoreIntoBar(playerNode(p.id), from, to);
+
+  const dur = 500;
+  setTimeout(() => {
     if (view !== shown) return; // the table has moved on
-    const t = Math.min(1, Math.max(0, (now - start) / dur));
-    for (const { p, from, to } of rows) {
-      p.totalScore = Math.round(from + (to - from) * t);
+    for (const { p, to } of rows) {
       const node = playerNode(p.id);
-      const num = node?.querySelector('.total-num');
-      if (num) num.textContent = p.totalScore;
+      const bar = node?.querySelector('.progress-bar');
+      // The morphed score already covers this stretch, so fill it at once.
+      if (bar) {
+        bar.firstElementChild.style.transition = 'none';
+        bar.style.setProperty('--progress', `${progressPct(to)}%`);
+      }
       node
-        ?.querySelector('.progress-bar')
-        ?.style.setProperty('--progress', `${((p.totalScore / state.targetScore) * 100).toFixed(1)}%`);
+        ?.querySelector('.total-num')
+        ?.animate([{ transform: 'none' }, { transform: 'scale(1.25)', offset: 0.4 }, { transform: 'none' }], {
+          duration: dur,
+          easing: 'ease-out',
+        });
     }
-    if (t < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-  return dur + 250;
+    const start = performance.now();
+    const step = (now) => {
+      if (view !== shown) return;
+      const t = Math.min(1, Math.max(0, (now - start) / dur));
+      for (const { p, from, to } of rows) {
+        p.totalScore = Math.round(from + (to - from) * t);
+        const num = playerNode(p.id)?.querySelector('.total-num');
+        if (num) num.textContent = p.totalScore;
+      }
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }, MORPH_MS);
+  return MORPH_MS + dur + 250;
 }
 
 function showEventFx(ev) {
