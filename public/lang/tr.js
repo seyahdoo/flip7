@@ -5,39 +5,26 @@ export default {
   // Home
   'FLIP 7 — Play with friends': 'FLIP 7 — Arkadaşlarınla oyna',
   Language: 'Dil',
-  'Play from anywhere': 'Her yerden oyna',
-  'Same Wi-Fi': 'Aynı ağda',
-  'No downloads': 'İndirme yok',
-  "Push your luck. <b>Flip seven.</b><br/>Don't flip the same number twice.":
-    'Şansını zorla. <b>Yedi kart aç.</b><br/>Aynı sayıyı iki kez açma.',
-  '2–18 players': '2–18 oyuncu',
   '94 cards': '94 kart',
-  '20 minutes': '20 dakika',
-  'First to 200': 'Hedef 200 puan',
-  'Game night starts here': 'Oyun gecesi burada başlıyor',
-  'Create a room or join your friends.': 'Oda kur ya da arkadaşlarına katıl.',
   'How to play': 'Nasıl oynanır?',
-  'Create or join': 'Oda kur ya da katıl',
-  'Create room': 'Oda kur',
-  'Join room': 'Odaya katıl',
   'Your name': 'Adın',
   'e.g. Maya': 'örn. Elif',
   'Room code': 'Oda kodu',
   'Join the room': 'Odaya katıl',
   'Create a room': 'Oda kur',
-  'No room yet?': 'Henüz oda yok mu?',
-  'Have a code from a friend?': 'Arkadaşından kod mu aldın?',
-  'Create one instead': 'Yeni oda kur',
-  'Join a room': 'Odaya katıl',
-  'Friends can join from anywhere.': 'Arkadaşların her yerden katılabilir.',
-  'Everyone needs the same Wi-Fi.': 'Herkes aynı Wi-Fi ağında olmalı.',
-  'The host shares a link or room code, and everyone plays from their own phone or laptop.':
-    'Kurucu bağlantıyı ya da oda kodunu paylaşır, herkes kendi telefonundan veya bilgisayarından oynar.',
+
+  'Join with a room code': 'Oda koduyla katıl',
+  Back: 'Geri',
+  '<b>Draw</b> cards to collect different numbers. They add up to your points.':
+    '<b>Kart çek</b> ve farklı sayılar topla. Toplamları puanın olur.',
+  '<b>Stop</b> to keep your points. Draw a number you already have and you lose them.':
+    '<b>Dur</b> ve puanını koru. Sende olan bir sayıyı çekersen hepsini kaybedersin.',
+  '<b>Seven</b> different numbers end the round with 15 extra points. The first to 200 wins.':
+    '<b>Yedi</b> farklı sayı eli bitirir ve 15 puan daha kazandırır. 200 puana ilk ulaşan kazanır.',
+  'All rules': 'Tüm kurallar',
 
   // Matchmaking
-  or: 'ya da',
   'Find a game': 'Oyun bul',
-  'Play with other people who are looking for a game.': 'Oyun arayan başka kişilerle oyna.',
   'Looking for players…': 'Oyuncu aranıyor…',
   'Get ready!': 'Hazır ol!',
   'The game starts by itself when someone joins you.': 'Biri katılınca oyun kendiliğinden başlar.',
