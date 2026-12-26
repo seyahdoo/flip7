@@ -1675,13 +1675,6 @@ body:has(.ask) .toasts {
   font-size: clamp(23px, 7vw, 31px);
   line-height: 1;
 }
-.invite-note {
-  margin: 10px 0 0;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.35;
-  color: rgba(26, 23, 19, 0.62);
-}
 .qr {
   flex: 0 0 auto;
   width: clamp(92px, 30vw, 124px);

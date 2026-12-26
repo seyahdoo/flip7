@@ -43,7 +43,6 @@ export default {
   'Remove {name}': 'Çıkar: {name}',
   'Remove bot': 'Botu çıkar',
   'Leave room': 'Odadan ayrıl',
-  'Everyone must be on the same Wi-Fi.': 'Herkes aynı Wi-Fi ağında olmalı.',
   'Copy invite': 'Daveti kopyala',
   Players: 'Oyuncular',
   '+ Add bot': '+ Bot ekle',

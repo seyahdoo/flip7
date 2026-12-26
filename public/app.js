@@ -907,7 +907,6 @@ function lobbyHtml() {
           <button class="code-letters" data-action="copy-code" aria-label="${t('Copy room code')}: ${esc(state.code)}" title="${t('Copy room code')}">${Array.from(state.code)
             .map((ch) => `<span class="code-letter">${esc(ch)}</span>`)
             .join('')}</button>
-          ${info.hosted ? '' : `<p class="invite-note">${t('Everyone must be on the same Wi-Fi.')}</p>`}
         </div>
         <img class="qr" src="${qrSrc()}" alt="${t('QR code to join room {code}', { code: esc(state.code) })}" width="116" height="116" />
       </div>
