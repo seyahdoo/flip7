@@ -13,12 +13,17 @@ export const LANGUAGES = {
   hi: 'हिन्दी',
   zh: '中文',
   ja: '日本語',
+  emoji: '😀',
+  notext: '🚫🔤',
 };
 const RIGHT_TO_LEFT = ['ar'];
-const TEXTS = { en: {} };
+const TEXTS = { en: {}, notext: {} };
 
 export let lang = 'en';
 let wanted = lang;
+
+// The language without text shows icons and numbers only.
+export const isTextless = () => lang === 'notext';
 
 export const textDirection = () => (RIGHT_TO_LEFT.includes(lang) ? 'rtl' : 'ltr');
 
@@ -42,9 +47,17 @@ export function pickLang(saved, preferred = []) {
   return codes.find((code) => Object.hasOwn(LANGUAGES, code)) || 'en';
 }
 
+// A text for screen readers. They still need words when the page shows none.
+export function say(text, vars = {}) {
+  return fill(Object.hasOwn(TEXTS[lang], text) ? TEXTS[lang][text] : text, vars);
+}
+
 // `{name}` in the text is replaced by vars.name. Values go in as they are, so
 // escape them first when the result is used as HTML.
 export function t(text, vars = {}) {
-  const found = Object.hasOwn(TEXTS[lang], text) ? TEXTS[lang][text] : text;
-  return String(found ?? '').replace(/\{(\w+)\}/g, (all, key) => (key in vars ? String(vars[key]) : all));
+  return isTextless() ? '' : say(text, vars);
+}
+
+function fill(text, vars) {
+  return String(text ?? '').replace(/\{(\w+)\}/g, (all, key) => (key in vars ? String(vars[key]) : all));
 }

@@ -3203,3 +3203,90 @@ html:is(:lang(ar), :lang(hi)) :not(.input) {
 [dir='rtl'] .progress-bar i {
   background: linear-gradient(270deg, var(--orange), var(--yellow));
 }
+
+/* The language without text: icons take the place of words. */
+:is(.field label, .code-label, .settings-label, .section-head h2, .invite-alt, .link-btn, .bot-tag, .seat-away) > .icon,
+:is(.lobby-title, .sheet-head h2, .ask h2, .start-hint, .toast, .action-btn span) > .icon {
+  display: inline-block;
+}
+[data-lang='notext'] .btn > .icon:not(.icon-sm) {
+  width: 28px;
+  height: 28px;
+}
+.field label > .icon,
+.code-label > .icon,
+.settings-label > .icon,
+.section-head h2 > .icon,
+.invite-alt > .icon,
+.link-btn > .icon {
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+}
+.bot-tag > .icon,
+.seat-away > .icon {
+  width: 14px;
+  height: 14px;
+  vertical-align: middle;
+}
+.lobby-title > .icon,
+.sheet-head h2 > .icon,
+.ask h2 > .icon {
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.18em;
+}
+.start-hint > .icon,
+.toast > .icon {
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+}
+.action-btn span > .icon {
+  width: 18px;
+  height: 18px;
+  vertical-align: -4px;
+}
+.picture {
+  isolation: isolate; /* keeps the cards below the bar with the button */
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-height: 42px;
+}
+.picture + .picture {
+  margin-top: 8px;
+}
+.picture .card {
+  width: 30px;
+  height: 42px;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.picture .card .big {
+  font-size: 16px;
+}
+.picture .card .corner {
+  display: none;
+}
+.picture .icon {
+  width: 24px;
+  height: 24px;
+}
+.picture b {
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 400;
+}
+.picture-rules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 14px;
+}
+.picture-rules li + li {
+  padding-top: 14px;
+  border-top: 2px dashed rgba(26, 23, 19, 0.16);
+}

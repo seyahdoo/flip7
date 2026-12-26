@@ -163,11 +163,15 @@ Project layout:
 ### Languages
 
 The game is in English, Arabic, Chinese (Simplified), French, German, Hindi, Indonesian, Japanese,
-Portuguese (Brazilian), Russian, Spanish and Turkish. Each player sees their browser's language, and can pick
+Portuguese (Brazilian), Russian, Spanish and Turkish, plus emoji and a language without any text,
+which shows icons, numbers and names only. Each player sees their browser's language, and can pick
 another one on the home page or in the rules. Texts are written in English in the code, as
 `t('Got it')`, and the server sends its errors in English for the client to translate. To add
 a language, copy `public/lang/tr.js`, translate it, and list it in `public/i18n.js`.
 `npm test` names every text that is missing. A right-to-left language also goes in `RIGHT_TO_LEFT`
 there, and one without Latin letters in the last section of `public/styles.css`.
+
+For the language without text, `words('Back', {}, 'back')` shows the icon and `say('Back')` is for
+screen readers, which still get the English words.
 
 No build step: the browser loads plain ES modules and local fonts.

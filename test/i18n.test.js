@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LANGUAGES, lang, pickLang, setLang, t } from '../public/i18n.js';
+import { LANGUAGES, lang, pickLang, say, setLang, t } from '../public/i18n.js';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const STRING = `'(?:[^'\\\\\\n]|\\\\.)*'|"(?:[^"\\\\\\n]|\\\\.)*"`;
@@ -14,8 +14,8 @@ const app = read('public/app.js');
 const server = read('server.js');
 const game = read('game.js');
 const texts = new Set([
-  ...strings(app, String.raw`\bt\(\s*`),
-  ...strings(app, String.raw`t\(res\.error \|\| `),
+  ...strings(app, String.raw`\b(?:t|say|words)\(\s*`),
+  ...strings(app, String.raw`say\(res\.error \|\| `),
   ...[app, server, game].flatMap((source) => strings(source, String.raw`ok: false,[^}\n]*?error: `)),
   ...strings(server, String.raw`ackError\(ack, `),
 ]);
@@ -27,7 +27,7 @@ test('the text finder works', () => {
   for (const text of ['Got it', "It's not your turn.", 'Room not found. Check the code.']) assert.ok(texts.has(text), text);
 });
 
-for (const code of Object.keys(LANGUAGES).filter((c) => c !== 'en')) {
+for (const code of Object.keys(LANGUAGES).filter((c) => !['en', 'notext'].includes(c))) {
   test(`${code} covers every text, with the same blanks and tags`, async () => {
     const { default: dict } = await import(`../public/lang/${code}.js`);
     assert.deepEqual([...texts].filter((text) => !Object.hasOwn(dict, text)), [], 'missing');
@@ -48,6 +48,21 @@ test('t fills blanks and falls back to English', async () => {
   assert.equal(t('Got it'), 'Anladım');
   await setLang('en');
   assert.equal(t('Got it'), 'Got it');
+});
+
+test('the emoji language has only emojis', async () => {
+  const { default: dict } = await import('../public/lang/emoji.js');
+  const emoji = /^(?:[0-9]\uFE0F\u20E3|\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\uFE0F\u200D\s])+$/u;
+  for (const [text, translated] of Object.entries(dict)) {
+    assert.match(translated.replace(/\{\w+\}|<[^>]+>/g, '😀'), emoji, text);
+  }
+});
+
+test('the language without text shows none, but keeps names for screen readers', async () => {
+  await setLang('notext');
+  assert.equal(t('Round {n} is over', { n: 3 }), '');
+  assert.equal(say('Round {n} is over', { n: 3 }), 'Round 3 is over');
+  await setLang('en');
 });
 
 test('when languages are picked quickly, the last one wins', async () => {
