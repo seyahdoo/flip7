@@ -1229,7 +1229,7 @@ body:has(.ask) .toasts {
    ============================================================ */
 .players-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(292px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr));
   gap: 14px;
   margin-top: 16px;
   align-items: start;
@@ -1240,14 +1240,13 @@ body:has(.ask) .toasts {
   border-radius: var(--radius);
   background: var(--white);
   box-shadow: 0 4px 0 rgba(26, 23, 19, 0.16);
-  padding: 13px 14px 11px;
+  padding: 9px 12px 10px;
   transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.2s;
   overflow: hidden;
   min-width: 0;
-  min-height: 190px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 6px;
 }
 .player::before {
   content: '';
@@ -1469,36 +1468,37 @@ body:has(.ask) .toasts {
   display: flex;
   flex-direction: column;
   gap: 5px;
+  container-type: inline-size;
 }
-.mods-row {
+/* Seven number cards make a Flip 7, so exactly seven fit on a line. */
+.mods-row,
+.num-row {
+  --w: min(44px, calc((100cqi - 18px) / 7));
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 4px;
-  min-height: 58px; /* Card height clamp minimum (42px) + gap */
+  gap: 3px;
+}
+/* Kept when empty, so nothing jumps when the first modifier arrives. */
+.mods-row {
+  min-height: calc(var(--w) * 1.08);
 }
 .mods-row .card.mod-mini {
-  width: clamp(30px, 5.2vw, 39px);
-  height: clamp(42px, 7.3vw, 55px);
+  width: var(--w);
+  height: calc(var(--w) * 1.08);
   border-radius: 6px;
 }
 .mods-row .card.mod-mini .big {
-  font-size: clamp(14px, 2.4vw, 19px);
+  font-size: calc(var(--w) * 0.48);
   letter-spacing: -0.02em;
 }
-.num-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  min-height: 58px; /* Card height clamp minimum (42px) + gap */
-}
-.num-row .card {
-  width: clamp(30px, 5.2vw, 39px);
-  height: clamp(42px, 7.3vw, 55px);
+.num-row .card,
+.num-row .card-slot {
+  width: var(--w);
+  height: calc(var(--w) * 1.4);
   border-radius: 6px;
 }
 .num-row .card .big {
-  font-size: clamp(15px, 2.6vw, 21px);
+  font-size: calc(var(--w) * 0.54);
 }
 .num-row .card .corner {
   font-size: 7px;
@@ -1545,33 +1545,6 @@ body:has(.ask) .toasts {
   pointer-events: none;
   box-shadow: 0 3px 0 rgba(26, 23, 19, 0.2);
   white-space: nowrap;
-}
-.p-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 2px;
-}
-.dots {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.dot {
-  width: 8px;
-  height: 8px;
-  border: 1.2px solid rgba(26, 23, 19, 0.34);
-  border-radius: 50%;
-  background: transparent;
-}
-.dot.on {
-  background: var(--orange);
-  border-color: var(--ink);
-}
-.dot.on.gold {
-  background: var(--yellow);
 }
 .away-tag {
   font-size: 9px;
@@ -2500,16 +2473,6 @@ body.shake .app {
     /* The bar below covers the rest of the pop-up's height. */
     margin-bottom: calc(var(--ask-height) - 96px);
   }
-  .player {
-    min-height: 170px;
-  }
-  .num-row, .mods-row {
-    min-height: 58px; /* Card height clamp minimum + gap */
-  }
-  .num-row .card {
-    width: clamp(33px, 8.2vw, 40px);
-    height: clamp(46px, 11.4vw, 56px);
-  }
   .table-footer {
     flex-direction: column;
     gap: 8px;
@@ -2923,10 +2886,18 @@ body.shake .app {
   background: linear-gradient(90deg, var(--orange), var(--yellow));
 }
 .card-slot {
-  width: clamp(30px, 5.2vw, 39px);
-  height: clamp(42px, 7.3vw, 55px);
   border: 1.5px dashed rgba(26, 23, 19, 0.25);
   border-radius: 6px;
+}
+/* The slot that completes a Flip 7 */
+.card-slot.last {
+  display: grid;
+  place-items: center;
+  border-color: var(--yellow-deep);
+  background: rgba(255, 211, 54, 0.22);
+  color: rgba(26, 23, 19, 0.35);
+  font-family: var(--display);
+  font-size: calc(var(--w) * 0.54);
 }
 .player.status-busted .num-row .card.dup {
   opacity: 1;
@@ -2944,27 +2915,30 @@ body.shake .app {
   width: 40px;
   height: 40px;
 }
+/* In the head, so it covers no cards */
 .flip7-stamp {
+  top: 7px;
+  left: auto;
+  inset-inline-end: 46px;
+  transform: rotate(-4deg);
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 24px;
+  gap: 4px;
+  padding: 3px 8px;
+  font-size: 18px;
 }
 .flip7-stamp b {
   font-weight: 400;
 }
-.dot {
-  width: 11px;
-  height: 11px;
-}
-.player.is-close .dot:not(.on) {
-  border-color: var(--orange);
+.player.is-close .card-slot.last {
+  border: 2px solid var(--orange);
   background: var(--yellow);
-  animation: lastDot 0.8s ease-in-out infinite;
+  color: var(--ink);
+  animation: lastSlot 0.8s ease-in-out infinite;
 }
-@keyframes lastDot {
+@keyframes lastSlot {
   50% {
-    transform: scale(1.5);
+    transform: scale(1.1);
   }
 }
 .target-badge {
@@ -3005,19 +2979,19 @@ body.shake .app {
 }
 .win-badge {
   position: absolute;
-  inset-inline-end: 10px;
-  bottom: 8px;
+  inset-inline-end: 8px;
+  top: 36px;
   z-index: 5;
   display: grid;
-  padding: 7px;
+  padding: 5px;
   border: 2.5px solid var(--ink);
   border-radius: 50%;
   background: var(--yellow);
   animation: winDrop 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 }
 .win-badge .icon {
-  width: 34px;
-  height: 34px;
+  width: 24px;
+  height: 24px;
 }
 .win-badge.tied .icon {
   animation: tilt 1.6s ease-in-out infinite;
@@ -3121,6 +3095,16 @@ body.shake .app {
   .turn-panel.pending .turn-name,
   .with-results .turn-name {
     display: none;
+  }
+  /* More room for the seven slots */
+  .p-body {
+    gap: 7px;
+  }
+  .score-box {
+    padding-inline-end: 7px;
+  }
+  .progress-bar {
+    min-width: 58px;
   }
 }
 

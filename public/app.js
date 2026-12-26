@@ -1138,12 +1138,10 @@ function playerHtml(p) {
       </div>
       <div class="cards-zone">
         <div class="mods-row">${others.map(extraCardHtml).join('')}</div>
-        <div class="num-row">
-          ${
-            nums.length
-              ? nums.map((c) => cardHtml(c, dup !== undefined && c.value === dup ? 'dup' : '')).join('')
-              : '<span class="card-slot" aria-hidden="true"></span>'
-          }
+        <div class="num-row" title="${t('{n} of 7 number cards', { n: nums.length })}">
+          ${nums.map((c) => cardHtml(c, dup !== undefined && c.value === dup ? 'dup' : '')).join('')}
+          ${Array.from({ length: Math.max(0, 7 - nums.length) }, (_, i, last = nums.length + i === 6) => `<span class="card-slot${last ? ' last' : ''}" aria-hidden="true">${last ? '7' : ''}</span>`).join('')}
+          <span class="sr-only">${say('{n} of 7 number cards', { n: nums.length })}</span>
         </div>
       </div>
     </div>
@@ -1154,13 +1152,6 @@ function playerHtml(p) {
     ${isWinner ? `<span class="win-badge">${icon('trophy')}</span>` : ''}
     ${isTied ? `<span class="win-badge tied">${icon('scales')}</span>` : ''}
     ${targetable ? `<span class="target-badge" aria-hidden="true">${cardHtml({ kind: 'action', value: pending.action })}${icon('tap')}</span>` : ''}
-
-    <div class="p-foot">
-      <div class="dots" title="${t('{n} of 7 number cards', { n: nums.length })}">
-        ${Array.from({ length: 7 }, (_, i) => `<span class="dot ${i < nums.length ? 'on' : ''} ${p.flip7 ? 'gold' : ''}"></span>`).join('')}
-        <span class="sr-only">${say('{n} of 7 number cards', { n: nums.length })}</span>
-      </div>
-    </div>
   </article>`;
 }
 
