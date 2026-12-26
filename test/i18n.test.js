@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LANGUAGES, pickLang, setLang, t } from '../public/i18n.js';
+import { LANGUAGES, lang, pickLang, setLang, t } from '../public/i18n.js';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const STRING = `'(?:[^'\\\\\\n]|\\\\.)*'|"(?:[^"\\\\\\n]|\\\\.)*"`;
@@ -40,19 +40,24 @@ for (const code of Object.keys(LANGUAGES).filter((c) => c !== 'en')) {
   });
 }
 
-test('t fills blanks and falls back to English', () => {
-  setLang('tr');
+test('t fills blanks and falls back to English', async () => {
+  await setLang('tr');
   assert.equal(t('Round {n} is over', { n: 3 }), '3. el bitti');
   assert.equal(t('Not translated {n}', { n: '$&' }), 'Not translated $&');
-  setLang('nope');
+  assert.equal(await setLang('nope'), false);
   assert.equal(t('Got it'), 'Anladım');
-  setLang('en');
+  await setLang('en');
   assert.equal(t('Got it'), 'Got it');
 });
 
+test('when languages are picked quickly, the last one wins', async () => {
+  await Promise.all([setLang('fr'), setLang('de'), setLang('en')]);
+  assert.equal(lang, 'en');
+});
+
 test('the saved choice wins over the browser languages', () => {
-  assert.equal(pickLang(null, ['de-DE', 'tr-TR', 'en-US']), 'tr');
+  assert.equal(pickLang(null, ['ko-KR', 'tr-TR', 'en-US']), 'tr');
   assert.equal(pickLang('en', ['tr-TR']), 'en');
-  assert.equal(pickLang('constructor', ['de']), 'en');
+  assert.equal(pickLang('constructor', ['ko']), 'en');
   assert.equal(pickLang(null, undefined), 'en');
 });

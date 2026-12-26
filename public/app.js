@@ -1,6 +1,6 @@
 // FLIP 7 — browser client
 
-import { LANGUAGES, lang, pickLang, setLang, t } from './i18n.js';
+import { LANGUAGES, lang, pickLang, setLang, t, textDirection } from './i18n.js';
 
 const appEl = document.getElementById('app');
 const fxLayer = document.getElementById('fx-layer');
@@ -131,7 +131,7 @@ function cardIcon(value) {
 
 function icon(name, cls = 'icon') {
   const path = ICONS[name] || '';
-  return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+  return `<svg class="${cls}${name === 'arrow' ? ' icon-arrow' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -820,10 +820,12 @@ function langPickerHtml() {
   return `<label class="lang-pick" title="${t('Language')}">${icon('globe', 'icon icon-sm')}<select data-lang-pick aria-label="${t('Language')}">${options}</select></label>`;
 }
 
-function applyLang(code) {
-  setLang(code);
+async function applyLang(code) {
+  const loaded = await setLang(code);
   document.documentElement.lang = lang;
+  document.documentElement.dir = textDirection();
   document.title = t('FLIP 7 — Play with friends');
+  return loaded;
 }
 
 function seatHtml(p, isHost) {
@@ -1905,15 +1907,18 @@ function morphScoreIntoBar(node, from, to) {
   const c = chip.getBoundingClientRect();
   const t = track.getBoundingClientRect();
   if (!c.width || !t.width) return;
+  const rtl = textDirection() === 'rtl'; // the bar fills from the right
   const start = Math.min(1, from / state.targetScore);
   const end = Math.min(1, to / state.targetScore);
   const width = Math.max(4, (end - start) * t.width);
-  const left = Math.min(t.left + start * t.width, t.right - width);
+  const left = rtl
+    ? Math.max(t.right - start * t.width - width, t.left)
+    : Math.min(t.left + start * t.width, t.right - width);
 
   const el = document.createElement('span');
   el.className = 'score-morph';
   el.setAttribute('aria-hidden', 'true');
-  el.style.cssText = `left:${c.left - b.left}px;top:${c.top - b.top}px;width:${c.width}px;height:${c.height}px`;
+  el.style.cssText = `left:${c.left - b.left - box.clientLeft}px;top:${c.top - b.top}px;width:${c.width}px;height:${c.height}px`;
   const label = chip.cloneNode(true);
   const fill = document.createElement('i');
   el.append(fill, label);
@@ -2379,13 +2384,13 @@ document.addEventListener('input', (e) => {
   }
 });
 
-document.addEventListener('change', (e) => {
+document.addEventListener('change', async (e) => {
   if (e.target.id === 'invite-base') {
     ui.inviteBase = e.target.value;
     render();
   }
   if (e.target.matches('[data-lang-pick]')) {
-    applyLang(e.target.value);
+    if (!(await applyLang(e.target.value))) toast(t('Something went wrong. Try again.'), 'error');
     try {
       localStorage.setItem('flip7.lang', lang);
     } catch {
@@ -2485,7 +2490,7 @@ async function fetchInfo() {
   }
 }
 
-applyLang(pickLang(localStorage.getItem('flip7.lang'), navigator.languages));
+await applyLang(pickLang(localStorage.getItem('flip7.lang'), navigator.languages));
 
 const session = loadSession();
 if (session) me = session;
