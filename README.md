@@ -4,8 +4,8 @@ A fast, server-authoritative take on the **Flip 7** card game for 2–18 players
 the same Wi‑Fi. One person runs a small Node server, everyone else joins from their
 phone or laptop with a room code, invite link, or QR code.
 
-This edition uses one flip per turn: hit to flip a single card, then play passes to
-the next player. Stay instead if you want to bank your line and sit out the round.
+This edition uses one flip per turn: draw to flip a single card, then play passes to
+the next player. Stop instead if you want to bank your line and sit out the round.
 
 You can also fill empty seats with **server-run bots**, so a single person can test or
 play a full table without waiting for friends.
@@ -72,11 +72,11 @@ traffic. Waking up takes about a minute.
 2. In the lobby the host can **Add bot** to fill seats (and remove them again with the ×
    on a bot's seat). Bots count toward the 2–18 player limit.
 3. When everyone is in, the host picks the target score (100/150/200/300) and starts.
-4. On your turn, **Hit** to flip one card (then play passes), or **Stay** to bank your
+4. On your turn, **Draw** to flip one card (then play passes), or **Stop** to bank your
    line and sit out the round.
 5. The first player to reach the target with the highest score wins.
 
-Keyboard shortcuts in game: **H** to hit, **B** (or **S**) to stay/bank, **Space** to start the next round (host).
+Keyboard shortcuts in game: **H** to draw, **B** (or **S**) to stop and bank, **Space** to start the next round (host).
 
 ### Bots
 
@@ -98,8 +98,8 @@ with only bots is cleaned up.
 ## Rules
 
 - **Turns (house rule):** each player flips at most **one card per turn**; once it resolves,
-  play passes to the next active player. Choose **Stay** instead to bank your line and sit
-  out the rest of the round. You need at least one number card before you can stay.
+  play passes to the next active player. Choose **Stop** instead to bank your line and sit
+  out the rest of the round. You need at least one number card before you can stop.
 - **94-card deck:** 79 number cards (one `0`, one `1`, two `2`s, three `3`s, … twelve `12`s),
   six score modifiers (`+2`, `+4`, `+6`, `+8`, `+10`, `×2`), and nine action cards
   (Freeze ×3, Flip Three ×3, Second Chance ×3).
