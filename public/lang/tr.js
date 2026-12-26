@@ -133,7 +133,7 @@ export default {
   '{n} points this round': 'bu el {n} puan',
   Draw: 'Kart çek',
   'one more card': 'bir kart daha',
-  'risk your {n}': '{n} puanı riske at',
+  'risk your {n}': '{n} puan riskte',
   Stop: 'Dur',
   'keep {n}': '{n} puanı al',
   'Play again': 'Yeniden oyna',
