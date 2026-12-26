@@ -2812,23 +2812,6 @@ body.shake .app {
 }
 
 @media (max-width: 420px) {
-  .turn-panel {
-    flex-wrap: wrap;
-  }
-  .turn-main {
-    flex-basis: calc(100% - 52px);
-  }
-  .turn-actions {
-    width: 100%;
-    justify-content: stretch;
-  }
-  .action-btn {
-    flex: 1;
-  }
-  .turn-actions.waiting {
-    width: 100%;
-    align-items: flex-start;
-  }
   .hero-title {
     font-size: clamp(58px, 19vw, 90px);
   }
@@ -3376,6 +3359,43 @@ body.shake .app {
   .auto-ring {
     width: 46px;
     height: 46px;
+  }
+}
+
+/* On phones the turn bar has one height, whatever it shows, so the table below
+   never jumps when the turn changes. */
+@media (max-width: 760px) {
+  .turn-panel {
+    height: 96px;
+    padding: 0 12px;
+  }
+  .turn-panel .results-actions {
+    flex-wrap: nowrap;
+    width: auto;
+    margin-left: auto;
+  }
+}
+/* Narrow phones: drop what the rest of the table already shows, not the height. */
+@media (max-width: 480px) {
+  .turn-panel .results-actions .btn {
+    min-width: 0;
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .turn-panel:has(.auto-ring, .f3-pips) .thinking,
+  .turn-name ~ .turn-points,
+  .equals {
+    display: none;
+  }
+  .avatar.big + .equals + .avatar.big {
+    margin-left: -18px;
+  }
+}
+@media (max-width: 350px) {
+  .turn-panel.mine .turn-name,
+  .turn-panel.pending .turn-name,
+  .with-results .turn-name {
+    display: none;
   }
 }
 
