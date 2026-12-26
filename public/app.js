@@ -289,14 +289,14 @@ function possibleBases() {
   const set = new Set();
   if (location.origin && location.origin !== 'null') set.add(location.origin);
   for (const url of info.urls || []) set.add(url);
-  return [...set];
+  // Friends can't open an address that only works on this computer.
+  const reachable = [...set].filter((b) => !/\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(b));
+  return reachable.length ? reachable : [...set];
 }
 
 function inviteBase() {
   if (ui.inviteBase) return ui.inviteBase;
-  const bases = possibleBases();
-  const nonLocal = bases.find((b) => !/\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(b));
-  return nonLocal || bases[0] || location.origin;
+  return possibleBases()[0] || location.origin;
 }
 
 function inviteUrl() {
@@ -843,19 +843,26 @@ function seatHtml(p, isHost) {
       </div>`;
 }
 
-function emptySeatsHtml(count) {
-  return `<span class="seat-empty">${t('Waiting…')}</span>`.repeat(Math.max(0, count));
-}
-
 function lobbyTopHtml() {
   return `
     <div class="lobby-top">
       <div class="gamebar-logo">FLIP<span>7</span></div>
-      <span class="pill dark">${t('Room {code}', { code: esc(state.code) })}</span>
       <div class="gamebar-spacer"></div>
-      <button class="btn btn-sm" data-action="open-rules">${icon('help', 'icon icon-sm')} <span>${t('Rules')}</span></button>
+      <button class="btn btn-icon btn-sm" data-action="open-rules" aria-label="${t('How to play')}" title="${t('How to play')}">${icon('help', 'icon icon-sm')}</button>
       <button class="btn btn-icon btn-sm" data-action="leave" aria-label="${t('Leave room')}" title="${t('Leave room')}">${icon('exit', 'icon icon-sm')}</button>
     </div>`;
+}
+
+// The people in the room. The host can add and remove bots here.
+function seatsHtml(isHost) {
+  const full = state.players.length >= state.maxPlayers;
+  return `
+      <div class="section-head">
+        <h2>${t('Players')}</h2>
+        <span class="count">${state.players.length}/${state.maxPlayers}</span>
+        ${isHost ? `<button class="btn btn-sm add-bot-btn" data-action="add-bot" ${full ? 'disabled' : ''}>${t('+ Add bot')}</button>` : ''}
+      </div>
+      <div class="player-list">${state.players.map((p) => seatHtml(p, isHost)).join('')}</div>`;
 }
 
 // Seconds left until `at`, kept up to date by the timer at the end of this file.
@@ -867,21 +874,20 @@ function secondsHtml(at) {
 function matchHtml() {
   const starting = state.matchIn != null;
   return `
-  <div class="lobby match">
+  <div class="lobby">
     ${lobbyTopHtml()}
     <section class="lobby-main">
-      <div class="lobby-kicker"><span class="dot-live"></span> ${t('Find a game')} · ${state.players.length}/${state.maxPlayers}</div>
-      <h1 class="lobby-title">${starting ? t('Get ready!') : t('Looking for players…')}</h1>
-      <p class="lobby-sub" role="status">${
-        starting
-          ? t('The game starts in {n} seconds.', { n: secondsHtml(state.matchAt) })
-          : t('The game starts by itself when someone joins you.')
-      }</p>
-      <div class="player-list">${state.players.map((p) => seatHtml(p, false)).join('')}${emptySeatsHtml(state.maxPlayers - state.players.length)}</div>
-      <div class="start-row">
-        ${starting ? '' : `<button class="btn btn-primary btn-lg" data-action="match-bots" ${ui.busy ? 'disabled' : ''}>${icon('bot')} ${t('Play with bots now')}</button>`}
-        <button class="btn btn-lg" data-action="copy-link">${icon('copy')} ${t('Copy invite')}</button>
+      <div>
+        <h1 class="lobby-title">${starting ? t('Get ready!') : t('Looking for players…')}</h1>
+        <p class="lobby-sub" role="status">${
+          starting
+            ? t('The game starts in {n} seconds.', { n: secondsHtml(state.matchAt) })
+            : t('The game starts by itself when someone joins you.')
+        }</p>
       </div>
+      <div>${seatsHtml(false)}</div>
+      ${starting ? '' : `<button class="btn btn-primary btn-lg btn-block" data-action="match-bots" ${ui.busy ? 'disabled' : ''}>${icon('bot')} ${t('Play with bots now')}</button>`}
+      <button class="btn btn-lg btn-block" data-action="copy-link">${icon('copy')} ${t('Copy invite')}</button>
     </section>
   </div>`;
 }
@@ -889,114 +895,68 @@ function matchHtml() {
 function lobbyHtml() {
   if (state.match) return matchHtml();
   const isHost = state.hostId === me?.playerId;
-  const host = playerById(state.hostId);
-  const connected = totalConnected();
-  const bases = possibleBases();
-  const selectedBase = inviteBase();
-  const seats = state.players.map((p) => seatHtml(p, isHost)).join('');
-  const empties = emptySeatsHtml(Math.min(3, 4 - state.players.length));
+  const ready = totalConnected() >= 2;
 
   return `
   <div class="lobby">
     ${lobbyTopHtml()}
-
-    <div class="lobby-hero">
-      <section class="lobby-main">
-        <div class="lobby-kicker"><span class="dot-live"></span> ${t('Lobby · {n} in the room', { n: state.players.length })}</div>
-        <h1 class="lobby-title">${t("Room's open.")}</h1>
-        <p class="lobby-sub">${t('Send the code to your friends, or add bots — the game starts when the host is ready.')}</p>
-
-        <div class="code-panel">
-          <div>
-            <div class="code-label">${t('Room code')}</div>
-            <div class="code-letters">${Array.from(state.code)
-              .map((ch) => `<span class="code-letter">${esc(ch)}</span>`)
-              .join('')}</div>
-          </div>
-          <div class="code-actions">
-            <button class="btn btn-sm" data-action="copy-code">${icon('copy', 'icon icon-sm')} ${t('Copy code')}</button>
-            <button class="btn btn-sm btn-primary" data-action="copy-link">${icon('arrow', 'icon icon-sm')} ${t('Copy invite')}</button>
-          </div>
-          <div class="code-hint">${t('Friends can also open the invite link or scan the QR code.')}</div>
+    <section class="lobby-main">
+      <div class="invite">
+        <div class="invite-code">
+          <h1 class="code-label">${t('Room code')}</h1>
+          <button class="code-letters" data-action="copy-code" aria-label="${t('Copy room code')}: ${esc(state.code)}" title="${t('Copy room code')}">${Array.from(state.code)
+            .map((ch) => `<span class="code-letter">${esc(ch)}</span>`)
+            .join('')}</button>
+          ${info.hosted ? '' : `<p class="invite-note">${t('Everyone must be on the same Wi-Fi.')}</p>`}
         </div>
+        <img class="qr" src="${qrSrc()}" alt="${t('QR code to join room {code}', { code: esc(state.code) })}" width="116" height="116" />
+      </div>
+      ${networkHtml()}
+      <button class="btn btn-yellow btn-block" data-action="copy-link">${icon('copy')} ${t('Copy invite')}</button>
 
-        <div class="lobby-section">
-          <div class="section-head">
-            <h4>${t('Players')}</h4>
-            <span class="count">${state.players.length}</span>
-            ${
-              isHost
-                ? `<button class="btn btn-sm add-bot-btn" data-action="add-bot" ${state.players.length >= (state.maxPlayers || 18) ? 'disabled' : ''}>${t('+ Add bot')}</button>`
-                : ''
-            }
-          </div>
-          <div class="player-list">${seats}${empties}</div>
-        </div>
+      <div class="lobby-section">${seatsHtml(isHost)}</div>
 
-        <div class="settings-row">
-          <span class="settings-label">${t('Play to')}</span>
-          <div class="segmented" role="group" aria-label="${t('Target score')}">
-            ${TARGET_OPTIONS.map(
-              (t) =>
-                `<button data-action="set-target" data-target="${t}" class="${state.targetScore === t ? 'active' : ''}" ${isHost ? '' : 'disabled'} aria-pressed="${state.targetScore === t}">${t}</button>`,
-            ).join('')}
-          </div>
-          <span class="muted" style="font-size:11px;font-weight:700">${t('points')}</span>
-        </div>
-
-        <div class="start-row">
-          <button class="btn btn-primary btn-lg" data-action="start" ${!isHost || connected < 2 || ui.busy ? 'disabled' : ''}>
-            ${icon('play')} ${isHost ? t('Start the game') : t('Waiting for host')}
-          </button>
-          <div class="start-hint">
-            ${
-              isHost
-                ? connected < 2
-                  ? t('<b>At least 2 players</b> are needed to start.')
-                  : t("<b>{n} players</b> ready. You're the host.", { n: connected })
-                : t('Only <b>{name}</b> can start the game.', { name: esc(host?.name || t('the host')) })
-            }
-          </div>
-        </div>
-      </section>
-
-      <aside class="invite-panel">
-        <div class="invite-head">
-          <h3>${t('Scan to join')}</h3>
-          <span class="pill yellow">${state.players.length}/${state.maxPlayers}</span>
-        </div>
-        <div class="qr-wrap">
-          <img src="${qrSrc()}" alt="${t('QR code to join room {code}', { code: esc(state.code) })}" width="172" height="172" />
-        </div>
-        <div class="invite-url"><span>${esc(inviteUrl())}</span></div>
+      <div class="settings-row">
+        <span class="settings-label">${t('Play to')}</span>
         ${
-          bases.length > 1
-            ? `<label class="invite-alt">${t('Network')}
-                <select id="invite-base">
-                  ${bases
-                    .map((b) => {
-                      const label = b.replace(/^https?:\/\//, '').replace(/\/+$/, '');
-                      return `<option value="${esc(b)}" ${b === selectedBase ? 'selected' : ''}>${esc(label)}</option>`;
-                    })
-                    .join('')}
-                </select>
-              </label>`
-            : ''
+          isHost
+            ? `<div class="segmented" role="group" aria-label="${t('Target score')}">${TARGET_OPTIONS.map(
+                (n) =>
+                  `<button data-action="set-target" data-target="${n}" class="${state.targetScore === n ? 'active' : ''}" aria-pressed="${state.targetScore === n}">${n}</button>`,
+              ).join('')}</div>`
+            : `<b>${state.targetScore}</b>`
         }
-        <div class="invite-actions">
-          <button class="btn btn-yellow btn-sm" data-action="copy-link">${icon('copy', 'icon icon-sm')} ${t('Copy link')}</button>
-          <button class="btn btn-sm btn-ghost" style="color:var(--paper);border-color:rgba(255,248,232,.3)" data-action="open-rules">${icon('help', 'icon icon-sm')} ${t('Rules')}</button>
-        </div>
-        <div class="invite-note">
-          ${
-            info.hosted
-              ? t('Friends can join from anywhere with this link, the QR code, or the room code.')
-              : t("Everyone must be on the same Wi-Fi. If the link won't open, check that your firewall allows Node.js, or just share the room code.")
-          }
-        </div>
-      </aside>
-    </div>
+      </div>
+
+      ${
+        isHost
+          ? `<button class="btn btn-primary btn-lg btn-block" data-action="start" ${!ready || ui.busy ? 'disabled' : ''}>${icon('play')} ${t('Start the game')}</button>`
+          : ''
+      }
+      ${startHintHtml(isHost, ready)}
+    </section>
   </div>`;
+}
+
+// What the room is waiting for, if anything.
+function startHintHtml(isHost, ready) {
+  if (isHost && ready) return '';
+  const hint = isHost
+    ? t('<b>At least 2 players</b> are needed to start.')
+    : t('Only <b>{name}</b> can start the game.', { name: esc(playerById(state.hostId)?.name || t('the host')) });
+  return `<p class="start-hint">${hint}</p>`;
+}
+
+// On a computer with several networks, the host picks the one the invite is for.
+function networkHtml() {
+  const bases = possibleBases();
+  if (bases.length < 2) return '';
+  const selected = inviteBase();
+  const options = bases.map((b) => {
+    const label = b.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    return `<option value="${esc(b)}" ${b === selected ? 'selected' : ''}>${esc(label)}</option>`;
+  });
+  return `<label class="invite-alt">${t('Network')} <select id="invite-base">${options.join('')}</select></label>`;
 }
 
 function gameHtml(patching = false) {

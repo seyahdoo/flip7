@@ -89,7 +89,7 @@ up to 6. These rooms have no host:
   gets 5 seconds, until they play again. Someone who leaves is played at once.
 - The next round starts after 12 seconds. The game is always to 200 points.
 
-Private rooms are never matched. Friends can still join a waiting room with its code.
+Private rooms are never matched. Friends can still join a waiting room with its invite link.
 
 ### Bots
 
