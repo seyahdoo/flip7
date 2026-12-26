@@ -776,82 +776,39 @@ function bootHtml() {
 
 function homeHtml() {
   const join = ui.tab === 'join';
+  const busy = ui.busy ? 'disabled' : '';
   return `
   <div class="home">
     ${langPickerHtml()}
-    <section class="hero">
-      <div class="hero-topline">
-        <span class="dot-live"></span>
-        <span class="hero-kicker">${info.hosted ? t('Play from anywhere') : t('Same Wi-Fi')} · ${t('No downloads')}</span>
+    <h1 class="hero-title">FLIP<span class="seven">7</span></h1>
+
+    <form class="entry-card" id="entry-form" autocomplete="off">
+      <div class="field">
+        <label for="name-input">${t('Your name')}</label>
+        <input class="input" id="name-input" name="name" maxlength="16" value="${esc(ui.nameValue)}" placeholder="${t('e.g. Maya')}" autocomplete="nickname" />
       </div>
-      <h1 class="hero-title">FLIP<span class="seven">7</span></h1>
-      <p class="hero-tagline">${t("Push your luck. <b>Flip seven.</b><br/>Don't flip the same number twice.")}</p>
-      <div class="hero-chips">
-        <span class="hero-chip"><span>👥</span> ${t('2–18 players')}</span>
-        <span class="hero-chip"><span>🎴</span> ${t('94 cards')}</span>
-        <span class="hero-chip"><span>⏱️</span> ${t('20 minutes')}</span>
-        <span class="hero-chip"><span>🏆</span> ${t('First to 200')}</span>
-      </div>
-      <div class="hero-deck" aria-hidden="true">
-        <div class="hero-card hc1"><span class="corner tl">5</span><span class="big">5</span><span class="corner br">5</span></div>
-        <div class="hero-card hc2"><span class="corner tl">7</span><span class="big">7</span><span class="corner br">7</span></div>
-        <div class="hero-card hc3"><span class="corner tl">12</span><span class="big">12</span><span class="corner br">12</span></div>
-        <div class="hero-card hc4"><span class="corner tl">?</span><span class="big">♠</span><span class="corner br">?</span></div>
-      </div>
-    </section>
+      ${
+        join
+          ? `<div class="field">
+              <label for="code-input">${t('Room code')}</label>
+              <input class="input code" id="code-input" name="code" maxlength="4" value="${esc(ui.codeValue)}" placeholder="ABCD" autocapitalize="characters" spellcheck="false" autocomplete="off" />
+            </div>
+            <button class="btn btn-primary btn-lg btn-block" type="submit" ${busy}>${icon('arrow')} ${t('Join the room')}</button>
+            <button class="link-btn" type="button" data-action="tab" data-tab="create">${t('Back')}</button>`
+          : `<button class="btn btn-primary btn-lg btn-block" type="submit" ${busy}>${icon('play')} ${t('Create a room')}</button>
+            <button class="btn btn-yellow btn-lg btn-block" type="button" data-action="match" ${busy}>${icon('users')} ${t('Find a game')}</button>
+            <button class="link-btn" type="button" data-action="tab" data-tab="join">${t('Join with a room code')}</button>`
+      }
+    </form>
 
-    <section class="entry">
-      <div class="entry-card">
-        <div class="entry-head">
-          <div>
-            <h2 class="entry-title">${t('Game night starts here')}</h2>
-            <p class="entry-sub">${t('Create a room or join your friends.')}</p>
-          </div>
-          <button class="btn btn-icon btn-ghost" data-action="open-rules" aria-label="${t('How to play')}" title="${t('How to play')}">${icon('help')}</button>
-        </div>
-
-        <div class="tabs" role="tablist" aria-label="${t('Create or join')}">
-          <button role="tab" aria-selected="${!join}" class="tab ${!join ? 'active' : ''}" data-action="tab" data-tab="create">${t('Create room')}</button>
-          <button role="tab" aria-selected="${join}" class="tab ${join ? 'active' : ''}" data-action="tab" data-tab="join">${t('Join room')}</button>
-        </div>
-
-        <form id="entry-form" autocomplete="off">
-          <div class="field">
-            <label for="name-input">${t('Your name')}</label>
-            <input class="input" id="name-input" name="name" maxlength="16" value="${esc(ui.nameValue)}" placeholder="${t('e.g. Maya')}" autocomplete="nickname" />
-          </div>
-          ${
-            join
-              ? `<div class="field">
-                  <label for="code-input">${t('Room code')}</label>
-                  <input class="input code" id="code-input" name="code" maxlength="4" value="${esc(ui.codeValue)}" placeholder="ABCD" autocapitalize="characters" spellcheck="false" autocomplete="off" />
-                </div>`
-              : ''
-          }
-          <button class="btn btn-primary btn-lg btn-block" type="submit" ${ui.busy ? 'disabled' : ''}>
-            ${join ? `${icon('arrow')} ${t('Join the room')}` : `${icon('play')} ${t('Create a room')}`}
-          </button>
-          <div class="entry-or"><span>${t('or')}</span></div>
-          <button class="btn btn-yellow btn-lg btn-block" type="button" data-action="match" ${ui.busy ? 'disabled' : ''}>
-            ${icon('users')} ${t('Find a game')}
-          </button>
-          <p class="entry-hint">${t('Play with other people who are looking for a game.')}</p>
-        </form>
-
-        <div class="entry-foot">
-          <span>${join ? t('No room yet?') : t('Have a code from a friend?')}</span>
-          <button class="link-btn" data-action="tab" data-tab="${join ? 'create' : 'join'}">
-            ${join ? t('Create one instead') : t('Join a room')}
-          </button>
-          <span aria-hidden="true">·</span>
-          <button class="link-btn" data-action="open-rules">${t('How to play')}</button>
-        </div>
-
-        <div class="entry-note">
-          ${icon('wifi')}
-          <span><strong>${info.hosted ? t('Friends can join from anywhere.') : t('Everyone needs the same Wi-Fi.')}</strong> ${t('The host shares a link or room code, and everyone plays from their own phone or laptop.')}</span>
-        </div>
-      </div>
+    <section class="brief" aria-labelledby="brief-title">
+      <h2 id="brief-title">${t('How to play')}</h2>
+      <ol>
+        <li>${t('<b>Draw</b> cards to collect different numbers. They add up to your points.')}</li>
+        <li>${t('<b>Stop</b> to keep your points. Draw a number you already have and you lose them.')}</li>
+        <li>${t('<b>Seven</b> different numbers end the round with 15 extra points. The first to 200 wins.')}</li>
+      </ol>
+      <button class="link-btn" data-action="open-rules">${t('All rules')}</button>
     </section>
   </div>`;
 }
