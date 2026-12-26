@@ -389,6 +389,7 @@ a {
   gap: clamp(26px, 4vw, 60px);
   align-items: center;
   min-height: 100vh;
+  position: relative;
 }
 .hero {
   position: relative;
@@ -587,6 +588,29 @@ a {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 18px;
+}
+.lang-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: rgba(26, 23, 19, 0.7);
+}
+.lang-pick select {
+  border: 2px solid rgba(26, 23, 19, 0.2);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  padding: 8px 6px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.home > .lang-pick {
+  position: absolute;
+  top: 12px;
+  right: clamp(14px, 4vw, 40px);
 }
 .entry-title {
   font-family: var(--display);
@@ -2112,7 +2136,7 @@ a {
   flex-wrap: wrap;
   padding: 16px 18px;
   border-top: 2px solid rgba(26, 23, 19, 0.13);
-  background: rgba(255, 255, 255, 0.35);
+  background: #fffbf1;
   position: sticky;
   bottom: 0;
 }
@@ -2621,6 +2645,12 @@ body.shake .app {
     align-items: start;
     gap: 8px;
     padding-top: 30px;
+  }
+  .hero-topline {
+    padding-right: 136px; /* room for the language picker */
+  }
+  .lang-pick select {
+    font-size: 16px; /* iOS zooms in on anything smaller */
   }
   .hero-deck {
     height: 190px;

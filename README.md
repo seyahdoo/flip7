@@ -138,10 +138,21 @@ Project layout:
 | `server.js` | Express + Socket.IO rooms, host controls, reconnect/auto-play, bots, QR |
 | `bots.js` | Pure bot policy: when to stay and which player to target |
 | `public/app.js` | Client state, rendering, modals, sound and effects |
+| `public/i18n.js` | Language choice and the `t()` text lookup |
+| `public/lang/tr.js` | Turkish texts, keyed by the English ones |
 | `public/styles.css` | Visual system and responsive/mobile layout |
 | `public/index.html` | App shell |
 | `test/engine.test.js` | Deck, scoring, actions, Flip 7, and fuzz tests |
+| `test/i18n.test.js` | Every text has a translation in every language |
 | `test/server.test.js` | Malformed input, host transfer, and seat reclaim over real sockets |
 | `test/bots.test.js` | Bot stay thresholds and target selection |
+
+### Languages
+
+The game is in English and Turkish. Each player sees their browser's language, and can pick
+another one on the home page or in the rules. Texts are written in English in the code, as
+`t('Got it')`, and the server sends its errors in English for the client to translate. To add
+a language, copy `public/lang/tr.js`, translate it, and list it in `public/i18n.js`.
+`npm test` names every text that is missing.
 
 No build step: the browser loads plain ES modules and local fonts.
