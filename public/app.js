@@ -1,6 +1,6 @@
 // FLIP 7 — browser client
 
-import { LANGUAGES, lang, pickLang, setLang, t, textDirection } from './i18n.js';
+import { LANGUAGES, isTextless, lang, pickLang, say, setLang, t, textDirection } from './i18n.js';
 
 const appEl = document.getElementById('app');
 const fxLayer = document.getElementById('fx-layer');
@@ -27,29 +27,29 @@ const NUM_COLORS = {
 };
 const ACTION_META = {
   freeze: {
-    get label() { return t('Freeze'); },
+    get label() { return say('Freeze'); },
     cls: 'freeze',
-    get me() { return t('Freeze me'); },
-    get them() { return t('Freeze them'); },
+    get me() { return say('Freeze me'); },
+    get them() { return say('Freeze them'); },
   },
   flipThree: {
-    get label() { return t('Flip Three'); },
+    get label() { return say('Flip Three'); },
     cls: 'flip3',
-    get me() { return t('Take Flip 3'); },
-    get them() { return t('Send Flip 3'); },
+    get me() { return say('Take Flip 3'); },
+    get them() { return say('Send Flip 3'); },
   },
   secondChance: {
-    get label() { return t('Second Chance'); },
+    get label() { return say('Second Chance'); },
     cls: 'sc',
-    get me() { return t('Give to me'); },
-    get them() { return t('Give to them'); },
+    get me() { return say('Give to me'); },
+    get them() { return say('Give to them'); },
   },
 };
 const STATUS_LABEL = {
-  get active() { return t('In play'); },
-  get stayed() { return t('Stopped'); },
-  get frozen() { return t('Frozen'); },
-  get busted() { return t('Busted'); },
+  get active() { return say('In play'); },
+  get stayed() { return say('Stopped'); },
+  get frozen() { return say('Frozen'); },
+  get busted() { return say('Busted'); },
 };
 const LOG_ICONS = {
   draw: '🎴',
@@ -88,6 +88,8 @@ const ICONS = {
   refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
   spark: '<path d="m12 3 1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/><path d="m5 15 .6 1.6L7 17l-1.4.4L5 19l-.6-1.6L3 17l1.4-.4L5 15Z"/>',
   cards: '<rect x="3" y="5" width="11" height="15" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v12"/><path d="M7 10h3M8.5 8.5v3M15 9h1M15 16h1"/>',
+  back: '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
+  code: '<rect x="1.5" y="6.5" width="21" height="11" rx="2.5"/><path stroke-width="3" d="M6 12h.01M10 12h.01M14 12h.01M18 12h.01"/>',
   // Table icons: these stand in for words, so each is also explained in the rules.
   hit: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M12 8.5v7M8.5 12h7"/>',
   hand: '<path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
@@ -133,6 +135,16 @@ function icon(name, cls = 'icon') {
   const path = ICONS[name] || '';
   return `<svg class="${cls}${name === 'arrow' ? ' icon-arrow' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 }
+
+// A text on the page. The language without text shows the icon instead, if one is
+// given, and keeps the words for screen readers.
+function words(text, vars, iconName) {
+  if (!isTextless()) return t(text, vars);
+  return `${iconName ? icon(iconName) : ''}<span class="sr-only">${say(text, vars)}</span>`;
+}
+
+// A text that shows on mouse hover.
+const tip = (text) => (isTextless() ? '' : text);
 
 // ---------------------------------------------------------------------------
 // State
@@ -314,7 +326,7 @@ function totalConnected() {
 }
 
 function playerName(id) {
-  return playerById(id)?.name || t('Player');
+  return playerById(id)?.name || say('Player');
 }
 
 // ---------------------------------------------------------------------------
@@ -325,7 +337,11 @@ function toast(message, type = '') {
   if (!message) return;
   const el = document.createElement('div');
   el.className = `toast ${type}`.trim();
-  el.textContent = message;
+  if (isTextless()) {
+    el.innerHTML = `${icon(type === 'success' ? 'check' : 'close')}<span class="sr-only">${esc(message)}</span>`;
+  } else {
+    el.textContent = message;
+  }
   toastLayer.appendChild(el);
   setTimeout(() => el.remove(), 3800);
   while (toastLayer.children.length > 4) toastLayer.firstElementChild.remove();
@@ -346,9 +362,9 @@ async function copyText(text, successMessage) {
       document.execCommand('copy');
       area.remove();
     }
-    toast(successMessage || t('Copied!'), 'success');
+    toast(successMessage || say('Copied!'), 'success');
   } catch {
-    toast(t('Could not copy — select it manually.'), 'error');
+    toast(say('Could not copy — select it manually.'), 'error');
   }
 }
 
@@ -403,7 +419,7 @@ async function doAction(event, payload) {
   render();
   const res = await emitAck(event, payload);
   ui.busy = false;
-  if (!res.ok && res.error) toast(t(res.error), 'error');
+  if (!res.ok && res.error) toast(say(res.error), 'error');
   render();
   return res;
 }
@@ -438,7 +454,7 @@ function setupSocket() {
   });
 
   socket.on('toast', (payload) => {
-    if (payload?.message) toast(t(payload.message), payload.type || 'error');
+    if (payload?.message) toast(say(payload.message), payload.type || 'error');
   });
 
 
@@ -452,7 +468,7 @@ function setupSocket() {
     ui.modal = null;
     ui.tab = 'join';
     ui.codeValue = roomParam;
-    toast(t('This room was opened in another tab.'), 'error');
+    toast(say('This room was opened in another tab.'), 'error');
     render();
   });
 
@@ -497,7 +513,7 @@ async function attemptRejoin() {
     ui.screen = 'home';
     ui.tab = roomParam ? 'join' : 'create';
     ui.codeValue = roomParam;
-    if (!resume && res.error && !/not found/i.test(res.error)) toast(t(res.error), 'error');
+    if (!resume && res.error && !/not found/i.test(res.error)) toast(say(res.error), 'error');
     render();
   }
 }
@@ -594,12 +610,12 @@ async function submitEntry(match = false) {
   const name = (nameEl?.value || ui.nameValue || '').trim();
   const code = (codeEl?.value || ui.codeValue || '').trim().toUpperCase();
   if (!name) {
-    toast(t('Enter your name first.'), 'error');
+    toast(say('Enter your name first.'), 'error');
     nameEl?.focus();
     return;
   }
   if (name.length > 16) {
-    toast(t('Names are 16 characters max.'), 'error');
+    toast(say('Names are 16 characters max.'), 'error');
     return;
   }
   ui.nameValue = name;
@@ -610,7 +626,7 @@ async function submitEntry(match = false) {
   }
 
   if (!match && ui.tab === 'join' && !/^[A-Z0-9]{4}$/.test(code)) {
-    toast(t('Enter the 4-character room code.'), 'error');
+    toast(say('Enter the 4-character room code.'), 'error');
     codeEl?.focus();
     return;
   }
@@ -626,7 +642,7 @@ async function submitEntry(match = false) {
   ui.busy = false;
 
   if (!res.ok) {
-    toast(t(res.error || 'Could not join the room.'), 'error');
+    toast(say(res.error || 'Could not join the room.'), 'error');
     render();
     return;
   }
@@ -784,62 +800,88 @@ function homeHtml() {
 
     <form class="entry-card" id="entry-form" autocomplete="off">
       <div class="field">
-        <label for="name-input">${t('Your name')}</label>
+        <label for="name-input">${words('Your name', {}, 'user')}</label>
         <input class="input" id="name-input" name="name" maxlength="16" value="${esc(ui.nameValue)}" placeholder="${t('e.g. Maya')}" autocomplete="nickname" />
       </div>
       ${
         join
           ? `<div class="field">
-              <label for="code-input">${t('Room code')}</label>
-              <input class="input code" id="code-input" name="code" maxlength="4" value="${esc(ui.codeValue)}" placeholder="ABCD" autocapitalize="characters" spellcheck="false" autocomplete="off" />
+              <label for="code-input">${words('Room code', {}, 'code')}</label>
+              <input class="input code" id="code-input" name="code" maxlength="4" value="${esc(ui.codeValue)}" placeholder="${isTextless() || lang === 'emoji' ? '••••' : 'ABCD'}" autocapitalize="characters" spellcheck="false" autocomplete="off" />
             </div>
-            <button class="btn btn-primary btn-lg btn-block" type="submit" ${busy}>${icon('arrow')} ${t('Join the room')}</button>
-            <button class="link-btn" type="button" data-action="tab" data-tab="create">${t('Back')}</button>`
-          : `<button class="btn btn-primary btn-lg btn-block" type="submit" ${busy}>${icon('play')} ${t('Create a room')}</button>
-            <button class="btn btn-yellow btn-lg btn-block" type="button" data-action="match" ${busy}>${icon('users')} ${t('Find a game')}</button>
-            <button class="link-btn" type="button" data-action="tab" data-tab="join">${t('Join with a room code')}</button>`
+            <button class="btn btn-primary btn-lg btn-block" type="submit" ${busy}>${icon('arrow')} ${words('Join the room')}</button>
+            <button class="link-btn" type="button" data-action="tab" data-tab="create">${words('Back', {}, 'back')}</button>`
+          : `<button class="btn btn-primary btn-lg btn-block" type="submit" ${busy}>${icon('play')} ${words('Create a room')}</button>
+            <button class="btn btn-yellow btn-lg btn-block" type="button" data-action="match" ${busy}>${icon('users')} ${words('Find a game')}</button>
+            <button class="link-btn" type="button" data-action="tab" data-tab="join">${words('Join with a room code', {}, 'code')}</button>`
       }
     </form>
 
     <section class="brief" aria-labelledby="brief-title">
-      <h2 id="brief-title">${t('How to play')}</h2>
+      <h2 id="brief-title">${words('How to play')}</h2>
       <ol>
-        <li>${t('<b>Draw</b> cards to collect different numbers. They add up to your points.')}</li>
-        <li>${t('<b>Stop</b> to keep your points. Draw a number you already have and you lose them.')}</li>
-        <li>${t('<b>Seven</b> different numbers end the round with 15 extra points. The first to 200 wins.')}</li>
+        <li>${isTextless() ? PICTURES.draw() : ''}${words('<b>Draw</b> cards to collect different numbers. They add up to your points.')}</li>
+        <li>${isTextless() ? PICTURES.stop() : ''}${words('<b>Stop</b> to keep your points. Draw a number you already have and you lose them.')}</li>
+        <li>${isTextless() ? PICTURES.seven() : ''}${words('<b>Seven</b> different numbers end the round with 15 extra points. The first to 200 wins.')}</li>
       </ol>
-      <button class="link-btn" data-action="open-rules">${t('All rules')}</button>
+      <button class="link-btn" data-action="open-rules">${words('All rules', {}, 'help')}</button>
     </section>
   </div>`;
 }
+
+// The rules in pictures, for the language without text.
+const pictureRow = (...parts) =>
+  `<span class="picture" aria-hidden="true">${parts
+    .map((x) => (typeof x === 'number' ? cardHtml({ kind: 'number', value: x }) : x))
+    .join('')}</span>`;
+const modifier = (value) => cardHtml({ kind: 'modifier', value });
+const action = (value) => cardHtml({ kind: 'action', value });
+const PICTURES = {
+  draw: () => pictureRow(icon('hit'), 5, 9, 12, icon('arrow'), '<b>+26</b>'),
+  stop: () =>
+    pictureRow(icon('hand'), 5, 9, icon('arrow'), '<b>+14</b>', icon('check')) +
+    pictureRow(icon('hit'), 5, 9, 9, icon('arrow'), icon('bust'), '<b>0</b>'),
+  seven: () =>
+    pictureRow(0, 2, 4, 5, 8, 9, 12) +
+    pictureRow(icon('arrow'), icon('star'), '<b>+15</b>') +
+    pictureRow(icon('flag'), '<b>200</b>', icon('arrow'), icon('trophy')),
+  modifiers: () => pictureRow(5, 9, modifier('x2'), modifier(10), icon('arrow'), '<b>+38</b>'),
+  freeze: () => pictureRow(action('freeze'), icon('arrow'), icon('user'), icon('snow'), icon('hand')),
+  flipThree: () => pictureRow(action('flipThree'), icon('arrow'), icon('user'), icon('hit'), icon('hit'), icon('hit')),
+  secondChance: () => pictureRow(9, 9, action('secondChance'), icon('arrow'), icon('check')),
+  tie: () => pictureRow(icon('scales'), icon('arrow'), icon('refresh')),
+  away: () => pictureRow(icon('offline'), icon('arrow'), icon('bot')),
+};
 
 function langPickerHtml() {
   const options = Object.entries(LANGUAGES)
     .map(([code, name]) => `<option value="${code}" lang="${code}" ${code === lang ? 'selected' : ''}>${name}</option>`)
     .join('');
-  return `<label class="lang-pick" title="${t('Language')}">${icon('globe', 'icon icon-sm')}<select data-lang-pick aria-label="${t('Language')}">${options}</select></label>`;
+  return `<label class="lang-pick" title="${t('Language')}">${icon('globe', 'icon icon-sm')}<select data-lang-pick aria-label="${say('Language')}">${options}</select></label>`;
 }
 
 async function applyLang(code) {
   const loaded = await setLang(code);
-  document.documentElement.lang = lang;
+  // Emoji and no text are not languages that a screen reader can speak.
+  document.documentElement.lang = LANGUAGES[lang].match(/\p{L}/u) ? lang : 'en';
+  document.documentElement.dataset.lang = lang;
   document.documentElement.dir = textDirection();
-  document.title = t('FLIP 7 — Play with friends');
+  document.title = t('FLIP 7 — Play with friends') || 'FLIP 7';
   return loaded;
 }
 
 function seatHtml(p, isHost) {
   const isBot = !!p.isBot;
   const hostTag = p.isHost ? `<span class="seat-host" title="${t('Host')}">👑</span>` : '';
-  return `<div class="seat ${isBot ? 'is-bot' : ''}" title="${esc(p.name)}${isBot ? ` (${t('bot')})` : p.connected ? '' : ` (${t('away')})`}">
+  return `<div class="seat ${isBot ? 'is-bot' : ''}" title="${tip(`${esc(p.name)}${isBot ? ` (${t('bot')})` : p.connected ? '' : ` (${t('away')})`}`)}">
         <span class="avatar" style="background:${avatarColor(p.id)}">${esc(initials(p.name))}</span>
         <span class="seat-name">${esc(p.name)}</span>
         ${hostTag}
-        ${isBot ? `<span class="bot-tag">${t('BOT')}</span>` : ''}
-        ${!isBot && !p.connected ? `<span class="seat-away">${t('away')}</span>` : ''}
+        ${isBot ? `<span class="bot-tag">${words('BOT', {}, 'bot')}</span>` : ''}
+        ${!isBot && !p.connected ? `<span class="seat-away">${words('away', {}, 'offline')}</span>` : ''}
         ${
           isBot && isHost
-            ? `<button class="seat-remove" data-action="remove-bot" data-player-id="${esc(p.id)}" aria-label="${t('Remove {name}', { name: esc(p.name) })}" title="${t('Remove bot')}">×</button>`
+            ? `<button class="seat-remove" data-action="remove-bot" data-player-id="${esc(p.id)}" aria-label="${say('Remove {name}', { name: esc(p.name) })}" title="${t('Remove bot')}">×</button>`
             : ''
         }
       </div>`;
@@ -850,8 +892,8 @@ function lobbyTopHtml() {
     <div class="lobby-top">
       <div class="gamebar-logo">FLIP<span>7</span></div>
       <div class="gamebar-spacer"></div>
-      <button class="btn btn-icon btn-sm" data-action="open-rules" aria-label="${t('How to play')}" title="${t('How to play')}">${icon('help', 'icon icon-sm')}</button>
-      <button class="btn btn-icon btn-sm" data-action="leave" aria-label="${t('Leave room')}" title="${t('Leave room')}">${icon('exit', 'icon icon-sm')}</button>
+      <button class="btn btn-icon btn-sm" data-action="open-rules" aria-label="${say('How to play')}" title="${t('How to play')}">${icon('help', 'icon icon-sm')}</button>
+      <button class="btn btn-icon btn-sm" data-action="leave" aria-label="${say('Leave room')}" title="${t('Leave room')}">${icon('exit', 'icon icon-sm')}</button>
     </div>`;
 }
 
@@ -860,9 +902,9 @@ function seatsHtml(isHost) {
   const full = state.players.length >= state.maxPlayers;
   return `
       <div class="section-head">
-        <h2>${t('Players')}</h2>
+        <h2>${words('Players', {}, 'users')}</h2>
         <span class="count">${state.players.length}/${state.maxPlayers}</span>
-        ${isHost ? `<button class="btn btn-sm add-bot-btn" data-action="add-bot" ${full ? 'disabled' : ''}>${t('+ Add bot')}</button>` : ''}
+        ${isHost ? `<button class="btn btn-sm add-bot-btn" data-action="add-bot" ${full ? 'disabled' : ''}>${isTextless() ? '+' : ''}${words('+ Add bot', {}, 'bot')}</button>` : ''}
       </div>
       <div class="player-list">${state.players.map((p) => seatHtml(p, isHost)).join('')}</div>`;
 }
@@ -880,16 +922,18 @@ function matchHtml() {
     ${lobbyTopHtml()}
     <section class="lobby-main">
       <div>
-        <h1 class="lobby-title">${starting ? t('Get ready!') : t('Looking for players…')}</h1>
+        <h1 class="lobby-title">${starting ? words('Get ready!', {}, 'hourglass') : words('Looking for players…', {}, 'users')}</h1>
         <p class="lobby-sub" role="status">${
           starting
-            ? t('The game starts in {n} seconds.', { n: secondsHtml(state.matchAt) })
-            : t('The game starts by itself when someone joins you.')
+            ? isTextless()
+              ? secondsHtml(state.matchAt)
+              : t('The game starts in {n} seconds.', { n: secondsHtml(state.matchAt) })
+            : words('The game starts by itself when someone joins you.')
         }</p>
       </div>
       <div>${seatsHtml(false)}</div>
-      ${starting ? '' : `<button class="btn btn-primary btn-lg btn-block" data-action="match-bots" ${ui.busy ? 'disabled' : ''}>${icon('bot')} ${t('Play with bots now')}</button>`}
-      <button class="btn btn-lg btn-block" data-action="copy-link">${icon('copy')} ${t('Copy invite')}</button>
+      ${starting ? '' : `<button class="btn btn-primary btn-lg btn-block" data-action="match-bots" ${ui.busy ? 'disabled' : ''}>${icon('bot')} ${words('Play with bots now')}</button>`}
+      <button class="btn btn-lg btn-block" data-action="copy-link">${icon('copy')} ${words('Copy invite')}</button>
     </section>
   </div>`;
 }
@@ -905,23 +949,23 @@ function lobbyHtml() {
     <section class="lobby-main">
       <div class="invite">
         <div class="invite-code">
-          <h1 class="code-label">${t('Room code')}</h1>
-          <button class="code-letters" data-action="copy-code" aria-label="${t('Copy room code')}: ${esc(state.code)}" title="${t('Copy room code')}">${Array.from(state.code)
+          <h1 class="code-label">${words('Room code', {}, 'code')}</h1>
+          <button class="code-letters" data-action="copy-code" aria-label="${say('Copy room code')}: ${esc(state.code)}" title="${t('Copy room code')}">${Array.from(state.code)
             .map((ch) => `<span class="code-letter">${esc(ch)}</span>`)
             .join('')}</button>
         </div>
-        <img class="qr" src="${qrSrc()}" alt="${t('QR code to join room {code}', { code: esc(state.code) })}" width="116" height="116" />
+        <img class="qr" src="${qrSrc()}" alt="${say('QR code to join room {code}', { code: esc(state.code) })}" width="116" height="116" />
       </div>
       ${networkHtml()}
-      <button class="btn btn-yellow btn-block" data-action="copy-link">${icon('copy')} ${t('Copy invite')}</button>
+      <button class="btn btn-yellow btn-block" data-action="copy-link">${icon('copy')} ${words('Copy invite')}</button>
 
       <div class="lobby-section">${seatsHtml(isHost)}</div>
 
       <div class="settings-row">
-        <span class="settings-label">${t('Play to')}</span>
+        <span class="settings-label">${words('Play to', {}, 'flag')}</span>
         ${
           isHost
-            ? `<div class="segmented" role="group" aria-label="${t('Target score')}">${TARGET_OPTIONS.map(
+            ? `<div class="segmented" role="group" aria-label="${say('Target score')}">${TARGET_OPTIONS.map(
                 (n) =>
                   `<button data-action="set-target" data-target="${n}" class="${state.targetScore === n ? 'active' : ''}" aria-pressed="${state.targetScore === n}">${n}</button>`,
               ).join('')}</div>`
@@ -931,7 +975,7 @@ function lobbyHtml() {
 
       ${
         isHost
-          ? `<button class="btn btn-primary btn-lg btn-block" data-action="start" ${!ready || ui.busy ? 'disabled' : ''}>${icon('play')} ${t('Start the game')}</button>`
+          ? `<button class="btn btn-primary btn-lg btn-block" data-action="start" ${!ready || ui.busy ? 'disabled' : ''}>${icon('play')} ${words('Start the game')}</button>`
           : ''
       }
       ${startHintHtml(isHost, ready)}
@@ -942,9 +986,10 @@ function lobbyHtml() {
 // What the room is waiting for, if anything.
 function startHintHtml(isHost, ready) {
   if (isHost && ready) return '';
+  const host = playerById(state.hostId)?.name || say('the host');
   const hint = isHost
-    ? t('<b>At least 2 players</b> are needed to start.')
-    : t('Only <b>{name}</b> can start the game.', { name: esc(playerById(state.hostId)?.name || t('the host')) });
+    ? `${isTextless() ? `${icon('users')} <b>2+</b>` : ''}${words('<b>At least 2 players</b> are needed to start.')}`
+    : `${isTextless() ? `${icon('hourglass')} <b>${esc(host)}</b>` : ''}${words('Only <b>{name}</b> can start the game.', { name: esc(host) })}`;
   return `<p class="start-hint">${hint}</p>`;
 }
 
@@ -957,7 +1002,7 @@ function networkHtml() {
     const label = b.replace(/^https?:\/\//, '').replace(/\/+$/, '');
     return `<option value="${esc(b)}" ${b === selected ? 'selected' : ''}>${esc(label)}</option>`;
   });
-  return `<label class="invite-alt">${t('Network')} <select id="invite-base">${options.join('')}</select></label>`;
+  return `<label class="invite-alt">${words('Network', {}, 'wifi')} <select id="invite-base">${options.join('')}</select></label>`;
 }
 
 function gameHtml(patching = false) {
@@ -968,22 +1013,22 @@ function gameHtml(patching = false) {
       <div class="gamebar-center">
         <div class="room-chip">
           <span class="room-code-text">${esc(state.code)}</span>
-          <button data-action="copy-code" aria-label="${t('Copy room code')}" title="${t('Copy room code')}">${icon('copy', 'icon icon-sm')}</button>
+          <button data-action="copy-code" aria-label="${say('Copy room code')}" title="${t('Copy room code')}">${icon('copy', 'icon icon-sm')}</button>
         </div>
-        <span class="header-stat round-stat" title="${t('Round')}">${icon('refresh', 'icon icon-sm')}<span class="sr-only">${t('Round')}</span> <b>${state.round}</b></span>
-        <span class="header-stat" title="${t('Target score')}">${icon('flag', 'icon icon-sm')}<span class="sr-only">${t('Target')}</span> <b>${state.targetScore}</b></span>
+        <span class="header-stat round-stat" title="${t('Round')}">${icon('refresh', 'icon icon-sm')}<span class="sr-only">${say('Round')}</span> <b>${state.round}</b></span>
+        <span class="header-stat" title="${t('Target score')}">${icon('flag', 'icon icon-sm')}<span class="sr-only">${say('Target')}</span> <b>${state.targetScore}</b></span>
       </div>
       <div class="gamebar-spacer"></div>
       <div class="gamebar-actions">
-        <button class="btn btn-icon btn-sm sound-btn" data-action="toggle-sound" aria-label="${ui.sound ? t('Mute sounds') : t('Enable sounds')}" aria-pressed="${ui.sound}" title="${ui.sound ? t('Mute sounds') : t('Enable sounds')}">
+        <button class="btn btn-icon btn-sm sound-btn" data-action="toggle-sound" aria-label="${ui.sound ? say('Mute sounds') : say('Enable sounds')}" aria-pressed="${ui.sound}" title="${ui.sound ? t('Mute sounds') : t('Enable sounds')}">
           ${icon(ui.sound ? 'volume' : 'mute', 'icon icon-sm')}
         </button>
-        <button class="btn btn-icon btn-sm" data-action="open-rules" aria-label="${t('How to play')}" title="${t('How to play')}">${icon('help', 'icon icon-sm')}</button>
-        <button class="btn btn-icon btn-sm" data-action="leave" aria-label="${t('Leave game')}" title="${t('Leave game')}">${icon('exit', 'icon icon-sm')}</button>
+        <button class="btn btn-icon btn-sm" data-action="open-rules" aria-label="${say('How to play')}" title="${t('How to play')}">${icon('help', 'icon icon-sm')}</button>
+        <button class="btn btn-icon btn-sm" data-action="leave" aria-label="${say('Leave game')}" title="${t('Leave game')}">${icon('exit', 'icon icon-sm')}</button>
       </div>
     </header>
 
-    ${!ui.connected ? `<div class="conn-banner"><span class="spin"></span> ${t('Connection lost — trying to reconnect…')}</div>` : ''}
+    ${!ui.connected ? `<div class="conn-banner"><span class="spin"></span> ${words('Connection lost — trying to reconnect…', {}, 'offline')}</div>` : ''}
 
     <section class="table-strip${state.phase === 'roundEnd' || state.phase === 'gameEnd' ? ' with-results' : ''}">
       ${pileHtml('deck')}
@@ -1004,7 +1049,7 @@ function pileHtml(kind) {
   if (kind === 'deck') {
     return `
       <div class="pile" title="${t('Deck')}">
-        <span class="sr-only">${t('Cards left in the deck')}</span>
+        <span class="sr-only">${say('Cards left in the deck')}</span>
         <div class="deck-stack" aria-hidden="true">
           ${cardBackHtml()}
           ${cardBackHtml()}
@@ -1015,7 +1060,7 @@ function pileHtml(kind) {
   }
   return `
     <div class="pile" title="${t('Discard pile')}">
-      <span class="sr-only">${t('Cards in the discard pile')}</span>
+      <span class="sr-only">${say('Cards in the discard pile')}</span>
       <div class="discard-stack">${icon('close')}</div>
       <div class="pile-count">${state.discardCount || 0}</div>
     </div>`;
@@ -1045,8 +1090,8 @@ function playerHtml(p) {
   const targetLabel = pending
     ? pending.type === 'sc-give'
       ? isMe
-        ? t('Give to me')
-        : t('Give to them')
+        ? say('Give to me')
+        : say('Give to them')
       : (isMe ? ACTION_META[pending.action]?.me : ACTION_META[pending.action]?.them) || ''
     : '';
   const classes = [
@@ -1069,13 +1114,13 @@ function playerHtml(p) {
       <span class="avatar" style="background:${avatarColor(p.id)}">${esc(initials(p.name))}</span>
       <div class="p-name">
         <span class="name-text">${esc(p.name)}</span>
-        ${isMe ? tagHtml('you-tag', 'user', t('You')) : ''}
-        ${p.isBot ? tagHtml('bot-tag', 'bot', t('Bot')) : ''}
+        ${isMe ? tagHtml('you-tag', 'user', say('You')) : ''}
+        ${p.isBot ? tagHtml('bot-tag', 'bot', say('Bot')) : ''}
         ${p.isHost ? `<span class="crown" title="${t('Host')}">👑</span>` : ''}
       </div>
       <div class="p-head-right">
-        ${p.connected === false ? tagHtml('away-tag', 'offline', t('Away')) : ''}
-        ${isTurn && p.status === 'active' ? tagHtml('status-pill turn', 'play', t('Playing now')) : ''}
+        ${p.connected === false ? tagHtml('away-tag', 'offline', say('Away')) : ''}
+        ${isTurn && p.status === 'active' ? tagHtml('status-pill turn', 'play', say('Playing now')) : ''}
         ${st.icon ? tagHtml(`status-pill ${st.cls}`, st.icon, st.label) : `<span class="sr-only">${st.label}</span>`}
       </div>
     </div>
@@ -1083,7 +1128,7 @@ function playerHtml(p) {
     <div class="p-body">
       <div class="score-box">
         <div class="total-score">
-          <span class="sr-only">${t('Total')}</span><span class="total-num">${p.totalScore}</span>
+          <span class="sr-only">${say('Total')}</span><span class="total-num">${p.totalScore}</span>
           <div class="progress-bar" title="${p.totalScore} / ${state.targetScore}" style="--progress:${progressPct(p.totalScore)}%">
             <i></i>
           </div>
@@ -1112,7 +1157,7 @@ function playerHtml(p) {
     <div class="p-foot">
       <div class="dots" title="${t('{n} of 7 number cards', { n: nums.length })}">
         ${Array.from({ length: 7 }, (_, i) => `<span class="dot ${i < nums.length ? 'on' : ''} ${p.flip7 ? 'gold' : ''}"></span>`).join('')}
-        <span class="sr-only">${t('{n} of 7 number cards', { n: nums.length })}</span>
+        <span class="sr-only">${say('{n} of 7 number cards', { n: nums.length })}</span>
       </div>
     </div>
   </article>`;
@@ -1120,15 +1165,15 @@ function playerHtml(p) {
 
 // An icon with its meaning kept for screen readers and mouse hover.
 function tagHtml(cls, iconName, label) {
-  return `<span class="${cls}" title="${esc(label)}">${icon(iconName, 'icon icon-sm')}<span class="sr-only">${esc(label)}</span></span>`;
+  return `<span class="${cls}" title="${tip(esc(label))}">${icon(iconName, 'icon icon-sm')}<span class="sr-only">${esc(label)}</span></span>`;
 }
 
 const STATUS_ICON = { stayed: 'hand', frozen: 'snow', busted: 'bust' };
 
 function statusFor(p) {
-  if (p.flip7) return { cls: 'flip7', label: t('Flip 7!'), icon: 'star' };
+  if (p.flip7) return { cls: 'flip7', label: say('Flip 7!'), icon: 'star' };
   if (!view && (state.phase === 'roundEnd' || state.phase === 'gameEnd') && p.status === 'active') {
-    return { cls: 'stayed', label: t('Scored'), icon: 'check' };
+    return { cls: 'stayed', label: say('Scored'), icon: 'check' };
   }
   return { cls: p.status, label: STATUS_LABEL[p.status] || p.status, icon: STATUS_ICON[p.status] };
 }
@@ -1160,7 +1205,7 @@ function flipThreePipsHtml() {
   if (!flipThreeRun) return '';
   const done = 3 - flipThreeRun.left;
   return `<div class="f3-pips">
-    <span class="sr-only">${t('{n} of 3 flips left', { n: flipThreeRun.left })}</span>
+    <span class="sr-only">${say('{n} of 3 flips left', { n: flipThreeRun.left })}</span>
     ${[0, 1, 2].map((i) => `<span class="f3-pip ${i < done ? 'done' : i === done ? 'next' : ''}" aria-hidden="true">${i < done ? icon('check') : ''}</span>`).join('')}
   </div>`;
 }
@@ -1172,7 +1217,7 @@ function turnPanelHtml() {
     return `
     <div class="turn-panel">
       <div class="turn-main turn-scene">
-        <span class="sr-only">${t('New round. Clearing the table.')}</span>
+        <span class="sr-only">${say('New round. Clearing the table.')}</span>
         <span class="scene-icon">${icon('shuffle')}</span>
       </div>
     </div>`;
@@ -1185,7 +1230,7 @@ function turnPanelHtml() {
     return `
     <div class="turn-panel">
       <div class="turn-main turn-scene">
-        <span class="sr-only">${who ? t('{name} is playing', { name: esc(who.name) }) : t('Drawing cards')}</span>
+        <span class="sr-only">${who ? say('{name} is playing', { name: esc(who.name) }) : say('Drawing cards')}</span>
         ${who ? `${bigAvatarHtml(who)}<span class="turn-name" aria-hidden="true">${esc(who.name)}</span>` : `<span class="scene-icon">${icon('cards')}</span>`}
       </div>
       ${flipThreePipsHtml()}
@@ -1200,7 +1245,7 @@ function turnPanelHtml() {
     return `
     <div class="turn-panel pending ${mine ? 'mine' : ''}">
       <div class="turn-main turn-scene">
-        <span class="sr-only">${mine ? t('Pick a player for {card}', { card: esc(meta.label) }) : t('{name} is choosing who gets {card}', { name: esc(actor?.name || t('Player')), card: esc(meta.label) })}</span>
+        <span class="sr-only">${mine ? say('Pick a player for {card}', { card: esc(meta.label) }) : say('{name} is choosing who gets {card}', { name: esc(actor?.name || say('Player')), card: esc(meta.label) })}</span>
         ${actor ? bigAvatarHtml(actor) : ''}
         ${mine ? '' : `<span class="turn-name" aria-hidden="true">${esc(actor?.name || '')}</span>`}
         <div class="pending-card">${cardHtml(pending.card)}</div>
@@ -1215,7 +1260,7 @@ function turnPanelHtml() {
     return `
     <div class="turn-panel">
       <div class="turn-main turn-scene">
-        <span class="sr-only">${t('Dealing the first cards')}</span>
+        <span class="sr-only">${say('Dealing the first cards')}</span>
         <span class="scene-icon">${icon('cards')}</span>
       </div>
     </div>`;
@@ -1226,17 +1271,17 @@ function turnPanelHtml() {
     const tied = tiedPlayers();
     let scene;
     if (winner) {
-      scene = `<span class="sr-only">${t('{name} wins with {n} points', { name: esc(winner.name), n: winner.totalScore })}</span>
+      scene = `<span class="sr-only">${say('{name} wins with {n} points', { name: esc(winner.name), n: winner.totalScore })}</span>
         <span class="scene-icon gold">${icon('trophy')}</span>${bigAvatarHtml(winner)}
         <span class="turn-name" aria-hidden="true">${esc(winner.name)}</span>
         <span class="turn-points" aria-hidden="true">${winner.totalScore}</span>`;
     } else if (tied.length) {
-      scene = `<span class="sr-only">${t('Tied at the top: {names}. Another round decides it.', { names: tied.map((p) => esc(p.name)).join(', ') })}</span>
+      scene = `<span class="sr-only">${say('Tied at the top: {names}. Another round decides it.', { names: tied.map((p) => esc(p.name)).join(', ') })}</span>
         <span class="scene-icon gold tilt">${icon('scales')}</span>
         ${tied.slice(0, 4).map(bigAvatarHtml).join('<span class="equals" aria-hidden="true">=</span>')}`;
     } else {
       const flip7 = state.players.some((p) => p.flip7);
-      scene = `<span class="sr-only">${t('Round {n} is over', { n: state.round })}</span>
+      scene = `<span class="sr-only">${say('Round {n} is over', { n: state.round })}</span>
         <span class="scene-icon ${flip7 ? 'gold' : ''}">${icon(flip7 ? 'star' : 'refresh')}</span>
         <span class="turn-points" aria-hidden="true">${state.round}</span>
         <span class="scene-icon ok">${icon('check')}</span>`;
@@ -1256,7 +1301,7 @@ function turnPanelHtml() {
   return `
   <div class="turn-panel ${mine ? 'mine' : ''}">
     <div class="turn-main turn-scene">
-      <span class="sr-only">${mine ? t('Your turn') : cur ? t("{name}'s turn", { name: esc(cur.name) }) : t('Waiting')}, ${t('{n} points this round', { n: pts })}</span>
+      <span class="sr-only">${mine ? say('Your turn') : cur ? say("{name}'s turn", { name: esc(cur.name) }) : say('Waiting')}, ${say('{n} points this round', { n: pts })}</span>
       ${cur ? bigAvatarHtml(cur) : ''}
       <span class="turn-name" aria-hidden="true">${esc(cur?.name || '')}</span>
     </div>
@@ -1275,13 +1320,13 @@ function askHtml() {
   return `
   <div class="ask-dim" aria-hidden="true"></div>
   <section class="ask" role="group" aria-labelledby="ask-title">
-    <h2 id="ask-title">${t('Your turn')}${state.autoActionFor === me.playerId ? ` · ${secondsHtml(state.autoActionAt)}` : ''}</h2>
+    <h2 id="ask-title">${words('Your turn', {}, 'user')}${state.autoActionFor === me.playerId ? ` · ${secondsHtml(state.autoActionAt)}` : ''}</h2>
     <div class="ask-actions">
-      <button class="action-btn hit" data-action="hit" title="${t('Draw')} (H)">
-        ${icon('hit')}<b>${t('Draw')}</b><span>${atRisk ? t('risk your {n}', { n: pts }) : t('one more card')}</span>
+      <button class="action-btn hit" data-action="hit" title="${tip(`${t('Draw')} (H)`)}">
+        ${icon('hit')}<b>${words('Draw')}</b><span>${isTextless() && atRisk ? `${icon('bust')} −${pts}` : ''}${atRisk ? words('risk your {n}', { n: pts }) : words('one more card')}</span>
       </button>
-      <button class="action-btn stay" data-action="stay" title="${t('Stop')} (B)">
-        ${icon('hand')}<b>${t('Stop')}</b><span>${t('keep {n}', { n: pts })}</span>
+      <button class="action-btn stay" data-action="stay" title="${tip(`${t('Stop')} (B)`)}">
+        ${icon('hand')}<b>${words('Stop')}</b><span>${isTextless() ? `${icon('check')} +${pts}` : ''}${words('keep {n}', { n: pts })}</span>
       </button>
     </div>
   </section>`;
@@ -1325,18 +1370,18 @@ function cardHtml(card, extra = '', forceVisible = false) {
   if (card.kind === 'number') {
     const [bg, ink] = NUM_COLORS[card.value] || ['#ffd336', '#1a1713'];
     const v = esc(card.value);
-    return `<div class="card num ${extra}"${idAttr} style="--card-bg:${bg};--card-ink:${ink}${hideNumAttr}" aria-label="${t('Number {n}', { n: v })}">
+    return `<div class="card num ${extra}"${idAttr} style="--card-bg:${bg};--card-ink:${ink}${hideNumAttr}" aria-label="${say('Number {n}', { n: v })}">
       <span class="corner tl">${v}</span><span class="big">${v}</span><span class="corner br">${v}</span>
     </div>`;
   }
   if (card.kind === 'modifier') {
     const label = card.value === 'x2' ? '×2' : `+${esc(card.value)}`;
-    return `<div class="card mod ${extra}"${idAttr}${hideAttr} aria-label="${t('Modifier {n}', { n: label })}">
+    return `<div class="card mod ${extra}"${idAttr}${hideAttr} aria-label="${say('Modifier {n}', { n: label })}">
       <span class="big">${label}</span>
     </div>`;
   }
   const meta = ACTION_META[card.value] || ACTION_META.freeze;
-  return `<div class="card action ${meta.cls} ${extra}"${idAttr}${hideAttr} role="img" aria-label="${esc(meta.label)}" title="${esc(meta.label)}">
+  return `<div class="card action ${meta.cls} ${extra}"${idAttr}${hideAttr} role="img" aria-label="${esc(meta.label)}" title="${tip(esc(meta.label))}">
     ${cardIcon(card.value)}
   </div>`;
 }
@@ -1362,16 +1407,16 @@ function modalHtml() {
   let narrow = false;
 
   if (ui.modal === 'rules') {
-    title = t('How to play');
-    body = rulesBody();
-    foot = `${langPickerHtml()}<button class="btn btn-primary" data-action="close-modal" data-autofocus>${t('Got it')}</button>`;
+    title = words('How to play', {}, 'help');
+    body = isTextless() ? pictureRulesHtml() : rulesBody();
+    foot = `${langPickerHtml()}<button class="btn btn-primary" data-action="close-modal" data-autofocus>${words('Got it', {}, 'check')}</button>`;
     narrow = false;
   } else if (ui.modal === 'leave') {
-    title = t('Leave the table?');
+    title = words('Leave the table?', {}, 'exit');
     body = leaveBody();
     foot = `
-      <button class="btn btn-primary" data-action="close-modal" data-autofocus>${t('Stay')}</button>
-      <button class="btn" style="--btn-bg:#f04a4a;--btn-ink:#fff" data-action="confirm-leave">${icon('exit', 'icon icon-sm')} ${t('Leave')}</button>`;
+      <button class="btn btn-primary" data-action="close-modal" data-autofocus>${words('Stay', {}, 'cards')}</button>
+      <button class="btn" style="--btn-bg:#f04a4a;--btn-ink:#fff" data-action="confirm-leave">${icon('exit', 'icon icon-sm')} ${words('Leave')}</button>`;
     narrow = true;
   }
 
@@ -1379,13 +1424,19 @@ function modalHtml() {
   <div class="overlay" data-overlay>
     <section class="sheet ${narrow ? 'narrow' : ''}" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <header class="sheet-head">
-        <h2 id="modal-title">${esc(title)}</h2>
-        <button class="sheet-close" data-action="close-modal" aria-label="${t('Close')}">${icon('close', 'icon icon-sm')}</button>
+        <h2 id="modal-title">${title}</h2>
+        <button class="sheet-close" data-action="close-modal" aria-label="${say('Close')}">${icon('close', 'icon icon-sm')}</button>
       </header>
       <div class="sheet-body">${body}</div>
       ${foot ? `<footer class="sheet-foot">${foot}</footer>` : ''}
     </section>
   </div>`;
+}
+
+function pictureRulesHtml() {
+  return `<ol class="picture-rules">${Object.values(PICTURES)
+    .map((picture) => `<li>${picture()}</li>`)
+    .join('')}</ol>`;
 }
 
 function rulesBody() {
@@ -1451,11 +1502,12 @@ function rulesBody() {
 function leaveBody() {
   const inGame = state && state.phase !== 'lobby';
   if (!inGame) {
-    return `<p style="font-size:14px;line-height:1.55;font-weight:700;margin:0">${t("Leave this room? You can rejoin later with the room code if the game hasn't started.")}</p>`;
+    return `<p style="font-size:14px;line-height:1.55;font-weight:700;margin:0">${words("Leave this room? You can rejoin later with the room code if the game hasn't started.")}</p>`;
   }
   return `
-    <p style="font-size:14px;line-height:1.55;font-weight:700;margin:0 0 10px">${t('Leave the game in progress?')}</p>
-    <p class="muted" style="font-size:12.5px;line-height:1.55;font-weight:700;margin:0">${t("Your seat stays on the table and the server will auto-play your turns. You won't be able to reclaim it from this browser.")}</p>`;
+    ${isTextless() ? PICTURES.away() : ''}
+    <p style="font-size:14px;line-height:1.55;font-weight:700;margin:0 0 10px">${words('Leave the game in progress?')}</p>
+    <p class="muted" style="font-size:12.5px;line-height:1.55;font-weight:700;margin:0">${words("Your seat stays on the table and the server will auto-play your turns. You won't be able to reclaim it from this browser.")}</p>`;
 }
 
 // Whoever may deal the next round: the host, or in a matched game a player with
@@ -1470,29 +1522,29 @@ function resultsActionsHtml() {
   if (!state) return '';
   if (state.match) {
     if (state.phase === 'gameEnd') {
-      return `<button class="btn btn-primary btn-lg" data-action="rematch" ${ui.busy ? 'disabled' : ''}>${t('New game')}</button>`;
+      return `<button class="btn btn-primary btn-lg" data-action="rematch" ${ui.busy ? 'disabled' : ''}>${words('New game', {}, 'play')}</button>`;
     }
     const wait = state.matchIn != null
-      ? `<span class="results-wait"><span class="sr-only">${t('Next round')}</span>${icon('hourglass')}${secondsHtml(state.matchAt)}</span>`
+      ? `<span class="results-wait"><span class="sr-only">${say('Next round')}</span>${icon('hourglass')}${secondsHtml(state.matchAt)}</span>`
       : '';
     return wait + (canAdvance() ? nextRoundHtml() : '');
   }
   const isHost = state.hostId === me?.playerId;
   if (!isHost) {
     const host = playerById(state.hostId);
-    return `<span class="results-wait"><span class="sr-only">${t('Waiting for the host')}</span>${icon('hourglass')}${host ? bigAvatarHtml(host) : ''}</span>`;
+    return `<span class="results-wait"><span class="sr-only">${say('Waiting for the host')}</span>${icon('hourglass')}${host ? bigAvatarHtml(host) : ''}</span>`;
   }
   if (state.phase === 'gameEnd') {
     return `
-      <button class="btn btn-primary btn-lg" data-action="play-again" aria-label="${t('Play again')}" title="${t('Play again')} (${t('Space')})" ${ui.busy ? 'disabled' : ''}>${icon('refresh')}</button>
-      <button class="btn btn-lg" data-action="to-lobby" aria-label="${t('Back to the lobby')}" title="${t('Back to the lobby')}" ${ui.busy ? 'disabled' : ''}>${icon('users')}</button>`;
+      <button class="btn btn-primary btn-lg" data-action="play-again" aria-label="${say('Play again')}" title="${tip(`${t('Play again')} (${t('Space')})`)}" ${ui.busy ? 'disabled' : ''}>${icon('refresh')}</button>
+      <button class="btn btn-lg" data-action="to-lobby" aria-label="${say('Back to the lobby')}" title="${t('Back to the lobby')}" ${ui.busy ? 'disabled' : ''}>${icon('users')}</button>`;
   }
   return nextRoundHtml();
 }
 
 function nextRoundHtml() {
-  const label = state.tieBreak ? t('Sudden-death round') : t('Next round');
-  return `<button class="btn btn-primary btn-lg" data-action="next-round" aria-label="${label}" title="${label} (${t('Space')})" ${ui.busy ? 'disabled' : ''}>${icon('arrow')}</button>`;
+  const label = state.tieBreak ? say('Sudden-death round') : say('Next round');
+  return `<button class="btn btn-primary btn-lg" data-action="next-round" aria-label="${label}" title="${tip(`${label} (${t('Space')})`)}" ${ui.busy ? 'disabled' : ''}>${icon('arrow')}</button>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -2228,7 +2280,7 @@ async function confirmLeave() {
   } catch {
     /* ignore */
   }
-  if (!res.ok && res.error && !/not in a room/i.test(res.error)) toast(t(res.error), 'error');
+  if (!res.ok && res.error && !/not in a room/i.test(res.error)) toast(say(res.error), 'error');
   render();
 }
 
@@ -2277,12 +2329,12 @@ document.addEventListener('click', (e) => {
   }
   if (action === 'copy-code') {
     playSound('click');
-    copyText(state?.code || me?.code || '', t('Room code copied!'));
+    copyText(state?.code || me?.code || '', say('Room code copied!'));
     return;
   }
   if (action === 'copy-link') {
     playSound('click');
-    copyText(inviteUrl(), t('Invite link copied!'));
+    copyText(inviteUrl(), say('Invite link copied!'));
     return;
   }
   if (action === 'set-target') {
@@ -2390,7 +2442,7 @@ document.addEventListener('change', async (e) => {
     render();
   }
   if (e.target.matches('[data-lang-pick]')) {
-    if (!(await applyLang(e.target.value))) toast(t('Something went wrong. Try again.'), 'error');
+    if (!(await applyLang(e.target.value))) toast(say('Something went wrong. Try again.'), 'error');
     try {
       localStorage.setItem('flip7.lang', lang);
     } catch {
