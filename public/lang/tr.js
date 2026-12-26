@@ -34,6 +34,17 @@ export default {
   'The host shares a link or room code, and everyone plays from their own phone or laptop.':
     'Kurucu bağlantıyı ya da oda kodunu paylaşır, herkes kendi telefonundan veya bilgisayarından oynar.',
 
+  // Matchmaking
+  or: 'ya da',
+  'Find a game': 'Oyun bul',
+  'Play with other people who are looking for a game.': 'Oyun arayan başka kişilerle oyna.',
+  'Looking for players…': 'Oyuncu aranıyor…',
+  'Get ready!': 'Hazır ol!',
+  'The game starts by itself when someone joins you.': 'Biri katılınca oyun kendiliğinden başlar.',
+  'The game starts in {n} seconds.': 'Oyun {n} saniye içinde başlıyor.',
+  'Play with bots now': 'Botlarla oyna',
+  'New game': 'Yeni oyun',
+
   // Lobby
   Host: 'Kurucu',
   'the host': 'kurucu',
@@ -219,7 +230,8 @@ export default {
   'Room codes are 4 letters.': 'Oda kodu 4 karakterdir.',
   'Room not found. Check the code.': 'Oda bulunamadı. Kodu kontrol et.',
   'That game has already started.': 'O oyun çoktan başladı.',
-  'That room is full (18 players).': 'O oda dolu (18 oyuncu).',
+  'That room is full.': 'O oda dolu.',
+  'Someone just joined. The game starts soon.': 'Biri az önce katıldı. Oyun birazdan başlıyor.',
   'That name is already taken in this room.': 'Bu odada bu adı kullanan biri var.',
   'You are not in a room.': 'Bir odada değilsin.',
   'The game already started.': 'Oyun çoktan başladı.',

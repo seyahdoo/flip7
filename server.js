@@ -100,6 +100,15 @@ const ALLOWED_TARGETS = [100, 150, 200, 300];
 const DISCONNECT_AUTOPLAY_MS = 20000;
 const HOST_TRANSFER_MS = Number(process.env.HOST_TRANSFER_MS) || 15000;
 const LOBBY_DROP_MS = 90000;
+// Matchmaking rooms have no host, so everything in them moves on by itself.
+const MATCH_PLAYERS = 6;
+const MATCH_BOTS = 3;
+const MATCH_START_MS = Number(process.env.MATCH_START_MS) || 15000;
+const MATCH_FULL_MS = Math.min(3000, MATCH_START_MS);
+const MATCH_ROUND_MS = Number(process.env.MATCH_ROUND_MS) || 12000;
+const MATCH_TURN_MS = Number(process.env.MATCH_TURN_MS) || 30000;
+const MATCH_IDLE_MS = Math.min(5000, MATCH_TURN_MS); // after missing two turns in a row
+const MATCH_LEFT_MS = 1500;
 const BOT_THINK_MIN_MS = 800;
 const BOT_THINK_MAX_MS = 1500;
 const BOT_NAMES = [
@@ -149,9 +158,11 @@ function sanitizeName(raw) {
   return Array.from(cleaned).slice(0, 16).join('');
 }
 
-function makeRoom(hostPlayer) {
+function makeRoom(hostPlayer, { match = false } = {}) {
   return {
     code: randomCode(),
+    match,
+    maxPlayers: match ? MATCH_PLAYERS : MAX_PLAYERS,
     hostId: hostPlayer.id,
     players: [hostPlayer],
     targetScore: 200,
@@ -161,6 +172,10 @@ function makeRoom(hostPlayer) {
     autoTimer: null,
     autoActionAt: null,
     autoActionFor: null,
+    autoKey: null,
+    matchTimer: null,
+    matchAt: null,
+    matchKey: null,
     botTimer: null,
     botActionFor: null,
     hostTimer: null,
@@ -171,6 +186,10 @@ function makeRoom(hostPlayer) {
 
 function findPlayer(room, playerId) {
   return room.players.find((p) => p.id === playerId) || null;
+}
+
+function isHost(room, player) {
+  return !room.match && room.hostId === player.id;
 }
 
 function connectedHumans(room) {
@@ -192,15 +211,17 @@ function lobbyState(room) {
   return {
     phase: 'lobby',
     code: room.code,
-    hostId: room.hostId,
+    match: room.match,
+    matchIn: room.matchAt ? Math.max(0, room.matchAt - Date.now()) : null,
+    hostId: room.match ? null : room.hostId,
     targetScore: room.targetScore,
-    maxPlayers: MAX_PLAYERS,
+    maxPlayers: room.maxPlayers,
     minPlayers: MIN_PLAYERS,
     players: room.players.map((p) => ({
       id: p.id,
       name: p.name,
       connected: p.connected,
-      isHost: p.id === room.hostId,
+      isHost: !room.match && p.id === room.hostId,
       isBot: !!p.isBot,
     })),
     autoActionIn: null,
@@ -212,12 +233,14 @@ function gameState(room) {
   const state = room.game.publicState();
   state.code = room.code;
   state.gameId = room.gameSeq;
-  state.hostId = room.hostId;
-  state.maxPlayers = MAX_PLAYERS;
+  state.match = room.match;
+  state.matchIn = room.matchAt ? Math.max(0, room.matchAt - Date.now()) : null;
+  state.hostId = room.match ? null : room.hostId;
+  state.maxPlayers = room.maxPlayers;
   for (const p of state.players) {
     const rp = findPlayer(room, p.id);
     p.connected = !!(rp && rp.connected);
-    p.isHost = p.id === room.hostId;
+    p.isHost = !room.match && p.id === room.hostId;
     p.isBot = !!(rp && rp.isBot);
   }
   // Send time remaining, not a timestamp: device clocks rarely match the server.
@@ -234,6 +257,7 @@ function broadcast(room) {
   room.lastActive = Date.now();
   ensureAutoTimer(room);
   ensureBotTimer(room);
+  ensureMatchTimer(room);
   const snapshot = publicState(room);
   room.game?.clearEvents?.();
   io.to(room.code).emit('state', snapshot);
@@ -285,12 +309,21 @@ function currentActor(room) {
   return null;
 }
 
+// How long this player may take before the server plays for them. Null: as long
+// as they like.
+function autoDelay(room, player) {
+  if (!player || player.isBot) return null;
+  if (!player.connected) return room.match && player.left ? MATCH_LEFT_MS : DISCONNECT_AUTOPLAY_MS;
+  if (!room.match) return null;
+  return player.idle >= 2 ? MATCH_IDLE_MS : MATCH_TURN_MS;
+}
+
 function ensureAutoTimer(room) {
   const actorId = currentActor(room);
   const actor = actorId ? findPlayer(room, actorId) : null;
-  const needed = !!(actorId && actor && !actor.connected);
+  const delay = autoDelay(room, actor);
 
-  if (!needed) {
+  if (delay === null) {
     clearTimeout(room.autoTimer);
     room.autoTimer = null;
     room.autoActionAt = null;
@@ -298,16 +331,18 @@ function ensureAutoTimer(room) {
     return;
   }
 
-  // Keep the existing countdown if it is already running for this actor.
-  if (room.autoTimer && room.autoActionFor === actorId) return;
+  // Keep the existing countdown if it is already running for this very decision.
+  const key = `${actorId}:${actor.connected}:${!!actor.left}:${room.gameSeq}:${room.game.eventSeq}`;
+  if (room.autoTimer && room.autoKey === key) return;
 
   clearTimeout(room.autoTimer);
+  room.autoKey = key;
   room.autoActionFor = actorId;
-  room.autoActionAt = Date.now() + DISCONNECT_AUTOPLAY_MS;
+  room.autoActionAt = Date.now() + delay;
   room.autoTimer = setTimeout(() => {
     room.autoTimer = null;
     runAutoAction(room);
-  }, DISCONNECT_AUTOPLAY_MS);
+  }, delay);
 }
 
 function runAutoAction(room) {
@@ -316,11 +351,12 @@ function runAutoAction(room) {
   const actorId = currentActor(room);
   if (!actorId) return;
   const actor = findPlayer(room, actorId);
-  if (!actor || actor.connected) {
+  if (autoDelay(room, actor) === null) {
     ensureAutoTimer(room);
     return;
   }
   touch(room);
+  if (actor.connected) actor.idle = (actor.idle || 0) + 1;
   if (g.pending) {
     const eligible = g.pending.eligible;
     if (!eligible.length) {
@@ -336,6 +372,102 @@ function runAutoAction(room) {
     else g.stay(actorId);
   }
   broadcast(room);
+}
+
+// What a matchmaking room does next without anyone asking: start the game once
+// two people are in, and deal the next round.
+function matchStep(room) {
+  if (!room.match) return null;
+  const humans = connectedHumans(room).length;
+  if (!room.game) {
+    return humans >= MIN_PLAYERS ? { key: 'start', delay: MATCH_START_MS, run: () => startGame(room) } : null;
+  }
+  if (room.game.phase !== 'roundEnd' || !humans) return null;
+  return {
+    key: `round:${room.gameSeq}:${room.game.round}`,
+    delay: MATCH_ROUND_MS,
+    run: () => room.game.nextRound(),
+  };
+}
+
+function ensureMatchTimer(room) {
+  const step = matchStep(room);
+  if (!step) {
+    clearTimeout(room.matchTimer);
+    room.matchTimer = null;
+    room.matchAt = null;
+    room.matchKey = null;
+    return;
+  }
+  let at = room.matchKey === step.key ? room.matchAt : Date.now() + step.delay;
+  // Nobody else can join a full room, so there is no reason to wait.
+  if (!room.game && room.players.length >= room.maxPlayers) at = Math.min(at, Date.now() + MATCH_FULL_MS);
+  if (room.matchKey === step.key && room.matchAt === at) return;
+  clearTimeout(room.matchTimer);
+  room.matchKey = step.key;
+  room.matchAt = at;
+  room.matchTimer = setTimeout(() => {
+    room.matchTimer = null;
+    room.matchAt = null;
+    room.matchKey = null;
+    matchStep(room)?.run();
+    broadcast(room);
+  }, Math.max(0, at - Date.now()));
+}
+
+// Seat everyone who is connected and deal.
+function startGame(room) {
+  for (const p of room.players) {
+    if (!p.connected) clearPlayerTimers(room, p.id);
+  }
+  room.players = room.players.filter((p) => p.connected);
+  if (!findPlayer(room, room.hostId)) room.hostId = room.players[0].id;
+  room.gameSeq += 1;
+  room.game = new Game({
+    players: room.players.map((p) => ({ id: p.id, name: p.name })),
+    targetScore: room.targetScore,
+  });
+  room.game.start();
+}
+
+function addBot(room) {
+  room.players.push({
+    id: newId('b'),
+    token: null,
+    name: nextBotName(room),
+    connected: true,
+    socketId: null,
+    isBot: true,
+  });
+}
+
+// The waiting room closest to starting, so players gather instead of spreading out.
+function findMatchRoom() {
+  let best = null;
+  for (const room of rooms.values()) {
+    if (!room.match || room.game || room.players.length >= room.maxPlayers) continue;
+    if (!connectedHumans(room).length) continue;
+    if (!best || room.players.length > best.players.length) best = room;
+  }
+  return best;
+}
+
+// Strangers can share a name; tell them apart with a number.
+function freeName(room, name) {
+  const taken = (x) => room.players.some((p) => p.name.toLowerCase() === x.toLowerCase());
+  let candidate = name;
+  for (let n = 2; taken(candidate); n++) candidate = `${Array.from(name).slice(0, 13).join('').trim()} ${n}`;
+  return candidate;
+}
+
+function newPlayer(socket, name) {
+  return {
+    id: newId('p'),
+    token: crypto.randomUUID(),
+    name,
+    connected: true,
+    socketId: socket.id,
+  };
 }
 
 function ensureBotTimer(room) {
@@ -423,6 +555,7 @@ function clearRoomTimers(room) {
   clearTimeout(room.autoTimer);
   clearTimeout(room.botTimer);
   clearTimeout(room.hostTimer);
+  clearTimeout(room.matchTimer);
   for (const t of room.removeTimers.values()) clearTimeout(t);
   room.removeTimers.clear();
 }
@@ -466,6 +599,7 @@ function loadRoom(socket) {
   if (!room) return null;
   const player = findPlayer(room, socket.data.playerId);
   if (!player) return null;
+  player.idle = 0;
   return { room, player };
 }
 
@@ -503,13 +637,7 @@ io.on('connection', (socket) => {
       if (socket.data.roomCode) return ackError(ack, 'You are already in a room.');
       const clean = sanitizeName(name);
       if (!clean) return ackError(ack, 'Please enter a name.');
-      const player = {
-        id: newId('p'),
-        token: crypto.randomUUID(),
-        name: clean,
-        connected: true,
-        socketId: socket.id,
-      };
+      const player = newPlayer(socket, clean);
       const room = makeRoom(player);
       rooms.set(room.code, room);
       attachSocket(socket, room, player);
@@ -521,6 +649,39 @@ io.on('connection', (socket) => {
       console.error(err);
       ackError(ack, 'Could not create the room.');
     }
+  });
+
+  on('room:match', ({ name } = {}, ack) => {
+    if (loadRoom(socket)) return ackError(ack, 'You are already in a room.');
+    const clean = sanitizeName(name);
+    if (!clean) return ackError(ack, 'Please enter a name.');
+    let room = findMatchRoom();
+    const player = newPlayer(socket, room ? freeName(room, clean) : clean);
+    if (room) {
+      room.players.push(player);
+    } else {
+      room = makeRoom(player, { match: true });
+      rooms.set(room.code, room);
+    }
+    attachSocket(socket, room, player);
+    broadcast(room);
+    if (typeof ack === 'function') {
+      ack({ ok: true, code: room.code, playerId: player.id, token: player.token });
+    }
+  });
+
+  // For someone who doesn't want to wait for other people.
+  on('match:bots', (_payload, ack) => {
+    const ctx = loadRoom(socket);
+    if (!ctx) return ackError(ack, 'You are not in a room.');
+    const { room } = ctx;
+    if (!room.match) return ackError(ack, 'Something went wrong. Try again.');
+    if (room.game) return ackError(ack, 'The game already started.');
+    if (connectedHumans(room).length > 1) return ackError(ack, 'Someone just joined. The game starts soon.');
+    for (let i = 0; i < MATCH_BOTS; i++) addBot(room);
+    startGame(room);
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
   });
 
   on('room:join', ({ code, name, token, resume } = {}, ack) => {
@@ -551,6 +712,7 @@ io.on('connection', (socket) => {
           }
           clearPlayerTimers(room, existing.id);
           existing.connected = true;
+          existing.idle = 0;
           existing.socketId = socket.id;
           scheduleHostCheck(room);
           if (room.game) room.game.setConnected(existing.id, true);
@@ -566,18 +728,12 @@ io.on('connection', (socket) => {
       if (room.game) return ackError(ack, 'That game has already started.');
       const clean = sanitizeName(name);
       if (!clean) return ackError(ack, 'Please enter a name.');
-      if (room.players.length >= MAX_PLAYERS) return ackError(ack, 'That room is full (18 players).');
+      if (room.players.length >= room.maxPlayers) return ackError(ack, 'That room is full.');
       if (room.players.some((p) => p.name.toLowerCase() === clean.toLowerCase())) {
         return ackError(ack, 'That name is already taken in this room.');
       }
 
-      const player = {
-        id: newId('p'),
-        token: crypto.randomUUID(),
-        name: clean,
-        connected: true,
-        socketId: socket.id,
-      };
+      const player = newPlayer(socket, clean);
       room.players.push(player);
       attachSocket(socket, room, player);
       scheduleHostCheck(room);
@@ -596,7 +752,7 @@ io.on('connection', (socket) => {
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
     if (room.game) return ackError(ack, 'The game already started.');
-    if (room.hostId !== player.id) return ackError(ack, 'Only the host can change settings.');
+    if (!isHost(room, player)) return ackError(ack, 'Only the host can change settings.');
     const score = Number(target);
     if (!ALLOWED_TARGETS.includes(score)) return ackError(ack, 'Choose 100, 150, 200, or 300.');
     room.targetScore = score;
@@ -609,16 +765,9 @@ io.on('connection', (socket) => {
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
     if (room.game) return ackError(ack, 'The game already started.');
-    if (room.hostId !== player.id) return ackError(ack, 'Only the host can add bots.');
+    if (!isHost(room, player)) return ackError(ack, 'Only the host can add bots.');
     if (room.players.length >= MAX_PLAYERS) return ackError(ack, 'The room is full (18 players).');
-    room.players.push({
-      id: newId('b'),
-      token: null,
-      name: nextBotName(room),
-      connected: true,
-      socketId: null,
-      isBot: true,
-    });
+    addBot(room);
     touch(room);
     broadcast(room);
     if (typeof ack === 'function') ack({ ok: true });
@@ -629,7 +778,7 @@ io.on('connection', (socket) => {
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
     if (room.game) return ackError(ack, 'The game already started.');
-    if (room.hostId !== player.id) return ackError(ack, 'Only the host can remove bots.');
+    if (!isHost(room, player)) return ackError(ack, 'Only the host can remove bots.');
     const bot = findPlayer(room, String(playerId || ''));
     if (!bot || !bot.isBot) return ackError(ack, 'That player is not a bot.');
     room.players = room.players.filter((p) => p.id !== bot.id);
@@ -643,24 +792,12 @@ io.on('connection', (socket) => {
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
     if (room.game) return ackError(ack, 'The game already started.');
-    if (room.hostId !== player.id) return ackError(ack, 'Only the host can start the game.');
+    if (!isHost(room, player)) return ackError(ack, 'Only the host can start the game.');
     const seated = room.players.filter((p) => p.connected);
     if (seated.length < MIN_PLAYERS) return ackError(ack, 'You need at least 2 players.');
     if (seated.length > MAX_PLAYERS) return ackError(ack, 'Too many players.');
 
-    // Drop anyone who disappeared from the lobby.
-    for (const p of room.players) {
-      if (!p.connected) clearPlayerTimers(room, p.id);
-    }
-    room.players = seated;
-    if (!findPlayer(room, room.hostId)) room.hostId = seated[0].id;
-
-    room.gameSeq += 1;
-    room.game = new Game({
-      players: seated.map((p) => ({ id: p.id, name: p.name })),
-      targetScore: room.targetScore,
-    });
-    room.game.start();
+    startGame(room);
     touch(room);
     broadcast(room);
     if (typeof ack === 'function') ack({ ok: true });
@@ -719,7 +856,9 @@ io.on('connection', (socket) => {
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
     if (!room.game) return ackError(ack, 'No game in progress.');
-    if (room.hostId !== player.id) return ackError(ack, 'Only the host can start the next round.');
+    // With nobody else to wait for, a matched player can go on too.
+    const alone = room.match && connectedHumans(room).length === 1;
+    if (!alone && !isHost(room, player)) return ackError(ack, 'Only the host can start the next round.');
     const res = room.game.nextRound();
     if (!res.ok) return ackError(ack, res.error);
     touch(room);
@@ -732,18 +871,11 @@ io.on('connection', (socket) => {
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
     if (!room.game) return ackError(ack, 'No game in progress.');
-    if (room.hostId !== player.id) return ackError(ack, 'Only the host can start a new game.');
+    if (!isHost(room, player)) return ackError(ack, 'Only the host can start a new game.');
     if (room.game.phase !== 'gameEnd') return ackError(ack, 'The game is not over yet.');
     const seated = room.players.filter((p) => p.connected);
     if (seated.length < MIN_PLAYERS) return ackError(ack, 'You need at least 2 connected players.');
-    room.players = seated;
-    if (!findPlayer(room, room.hostId)) room.hostId = seated[0].id;
-    room.gameSeq += 1;
-    room.game = new Game({
-      players: seated.map((p) => ({ id: p.id, name: p.name })),
-      targetScore: room.targetScore,
-    });
-    room.game.start();
+    startGame(room);
     touch(room);
     broadcast(room);
     if (typeof ack === 'function') ack({ ok: true });
@@ -754,7 +886,7 @@ io.on('connection', (socket) => {
     if (!ctx) return ackError(ack, 'You are not in a room.');
     const { room, player } = ctx;
     if (!room.game) return ackError(ack, 'Already in the lobby.');
-    if (room.hostId !== player.id) return ackError(ack, 'Only the host can return to the lobby.');
+    if (!isHost(room, player)) return ackError(ack, 'Only the host can return to the lobby.');
     room.players = room.players.filter((p) => p.connected);
     if (!findPlayer(room, room.hostId)) room.hostId = room.players[0]?.id || null;
     room.game = null;
@@ -780,6 +912,7 @@ io.on('connection', (socket) => {
       }
     } else {
       player.connected = false;
+      player.left = true;
       player.socketId = null;
       room.game.setConnected(player.id, false);
       ensureAutoTimer(room);

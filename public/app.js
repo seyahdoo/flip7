@@ -510,6 +510,7 @@ const MAX_QUEUED_STATES = 12;
 
 function handleState(next) {
   if (!next) return;
+  if (next.matchIn != null) next.matchAt = Date.now() + next.matchIn;
   if (next.autoActionIn != null) {
     next.autoActionAt = Date.now() + next.autoActionIn;
     // The server sends only the time left, so the first value seen is the whole.
@@ -587,7 +588,7 @@ function settleTable() {
 // Entry actions
 // ---------------------------------------------------------------------------
 
-async function submitEntry() {
+async function submitEntry(match = false) {
   const nameEl = document.getElementById('name-input');
   const codeEl = document.getElementById('code-input');
   const name = (nameEl?.value || ui.nameValue || '').trim();
@@ -608,7 +609,7 @@ async function submitEntry() {
     /* ignore */
   }
 
-  if (ui.tab === 'join' && !/^[A-Z0-9]{4}$/.test(code)) {
+  if (!match && ui.tab === 'join' && !/^[A-Z0-9]{4}$/.test(code)) {
     toast(t('Enter the 4-character room code.'), 'error');
     codeEl?.focus();
     return;
@@ -617,8 +618,9 @@ async function submitEntry() {
   if (ui.busy) return;
   ui.busy = true;
   render();
-  const res =
-    ui.tab === 'create'
+  const res = match
+    ? await emitAck('room:match', { name })
+    : ui.tab === 'create'
       ? await emitAck('room:create', { name })
       : await emitAck('room:join', { code, name });
   ui.busy = false;
@@ -829,6 +831,11 @@ function homeHtml() {
           <button class="btn btn-primary btn-lg btn-block" type="submit" ${ui.busy ? 'disabled' : ''}>
             ${join ? `${icon('arrow')} ${t('Join the room')}` : `${icon('play')} ${t('Create a room')}`}
           </button>
+          <div class="entry-or"><span>${t('or')}</span></div>
+          <button class="btn btn-yellow btn-lg btn-block" type="button" data-action="match" ${ui.busy ? 'disabled' : ''}>
+            ${icon('users')} ${t('Find a game')}
+          </button>
+          <p class="entry-hint">${t('Play with other people who are looking for a game.')}</p>
         </form>
 
         <div class="entry-foot">
@@ -862,17 +869,10 @@ function applyLang(code) {
   document.title = t('FLIP 7 — Play with friends');
 }
 
-function lobbyHtml() {
-  const isHost = state.hostId === me?.playerId;
-  const host = playerById(state.hostId);
-  const connected = totalConnected();
-  const bases = possibleBases();
-  const selectedBase = inviteBase();
-  const seats = state.players
-    .map((p) => {
-      const isBot = !!p.isBot;
-      const hostTag = p.id === state.hostId ? `<span class="seat-host" title="${t('Host')}">👑</span>` : '';
-      return `<div class="seat ${isBot ? 'is-bot' : ''}" title="${esc(p.name)}${isBot ? ` (${t('bot')})` : p.connected ? '' : ` (${t('away')})`}">
+function seatHtml(p, isHost) {
+  const isBot = !!p.isBot;
+  const hostTag = p.isHost ? `<span class="seat-host" title="${t('Host')}">👑</span>` : '';
+  return `<div class="seat ${isBot ? 'is-bot' : ''}" title="${esc(p.name)}${isBot ? ` (${t('bot')})` : p.connected ? '' : ` (${t('away')})`}">
         <span class="avatar" style="background:${avatarColor(p.id)}">${esc(initials(p.name))}</span>
         <span class="seat-name">${esc(p.name)}</span>
         ${hostTag}
@@ -884,20 +884,64 @@ function lobbyHtml() {
             : ''
         }
       </div>`;
-    })
-    .join('');
-  const emptySeats = Math.max(0, Math.min(3, 4 - state.players.length));
-  const empties = Array.from({ length: emptySeats }, () => `<span class="seat-empty">${t('Waiting…')}</span>`).join('');
+}
 
+function emptySeatsHtml(count) {
+  return `<span class="seat-empty">${t('Waiting…')}</span>`.repeat(Math.max(0, count));
+}
+
+function lobbyTopHtml() {
   return `
-  <div class="lobby">
     <div class="lobby-top">
       <div class="gamebar-logo">FLIP<span>7</span></div>
       <span class="pill dark">${t('Room {code}', { code: esc(state.code) })}</span>
       <div class="gamebar-spacer"></div>
       <button class="btn btn-sm" data-action="open-rules">${icon('help', 'icon icon-sm')} <span>${t('Rules')}</span></button>
       <button class="btn btn-icon btn-sm" data-action="leave" aria-label="${t('Leave room')}" title="${t('Leave room')}">${icon('exit', 'icon icon-sm')}</button>
-    </div>
+    </div>`;
+}
+
+// Seconds left until `at`, kept up to date by the timer at the end of this file.
+function secondsHtml(at) {
+  return `<span data-auto-at="${at}"><b>${Math.max(0, Math.ceil((at - Date.now()) / 1000))}</b></span>`;
+}
+
+// The waiting room of a matched game. It has no host: the game starts by itself.
+function matchHtml() {
+  const starting = state.matchIn != null;
+  return `
+  <div class="lobby match">
+    ${lobbyTopHtml()}
+    <section class="lobby-main">
+      <div class="lobby-kicker"><span class="dot-live"></span> ${t('Find a game')} · ${state.players.length}/${state.maxPlayers}</div>
+      <h1 class="lobby-title">${starting ? t('Get ready!') : t('Looking for players…')}</h1>
+      <p class="lobby-sub" role="status">${
+        starting
+          ? t('The game starts in {n} seconds.', { n: secondsHtml(state.matchAt) })
+          : t('The game starts by itself when someone joins you.')
+      }</p>
+      <div class="player-list">${state.players.map((p) => seatHtml(p, false)).join('')}${emptySeatsHtml(state.maxPlayers - state.players.length)}</div>
+      <div class="start-row">
+        ${starting ? '' : `<button class="btn btn-primary btn-lg" data-action="match-bots" ${ui.busy ? 'disabled' : ''}>${icon('bot')} ${t('Play with bots now')}</button>`}
+        <button class="btn btn-lg" data-action="copy-link">${icon('copy')} ${t('Copy invite')}</button>
+      </div>
+    </section>
+  </div>`;
+}
+
+function lobbyHtml() {
+  if (state.match) return matchHtml();
+  const isHost = state.hostId === me?.playerId;
+  const host = playerById(state.hostId);
+  const connected = totalConnected();
+  const bases = possibleBases();
+  const selectedBase = inviteBase();
+  const seats = state.players.map((p) => seatHtml(p, isHost)).join('');
+  const empties = emptySeatsHtml(Math.min(3, 4 - state.players.length));
+
+  return `
+  <div class="lobby">
+    ${lobbyTopHtml()}
 
     <div class="lobby-hero">
       <section class="lobby-main">
@@ -962,7 +1006,7 @@ function lobbyHtml() {
       <aside class="invite-panel">
         <div class="invite-head">
           <h3>${t('Scan to join')}</h3>
-          <span class="pill yellow">${state.players.length}/18</span>
+          <span class="pill yellow">${state.players.length}/${state.maxPlayers}</span>
         </div>
         <div class="qr-wrap">
           <img src="${qrSrc()}" alt="${t('QR code to join room {code}', { code: esc(state.code) })}" width="172" height="172" />
@@ -1181,10 +1225,12 @@ function bigAvatarHtml(p) {
   return `<span class="avatar big" style="background:${avatarColor(p.id)}" aria-hidden="true">${esc(initials(p.name))}</span>`;
 }
 
-// Time left before an absent player is played automatically.
+// Time left before a player is played automatically: they are away, or slow in a
+// matched game.
 function autoRingHtml() {
+  const away = playerById(state.autoActionFor)?.connected === false;
   return `<span class="auto-ring" data-auto-at="${state.autoActionAt}" title="${t('Plays automatically')}" style="--left:${autoFraction()}">
-    ${icon('offline', 'icon icon-sm')}<b>${autoSeconds()}</b></span>`;
+    ${icon(away ? 'offline' : 'hourglass', 'icon icon-sm')}<b>${autoSeconds()}</b></span>`;
 }
 
 function autoFraction() {
@@ -1311,7 +1357,7 @@ function askHtml() {
   return `
   <div class="ask-dim" aria-hidden="true"></div>
   <section class="ask" role="group" aria-labelledby="ask-title">
-    <h2 id="ask-title">${t('Your turn')}</h2>
+    <h2 id="ask-title">${t('Your turn')}${state.autoActionFor === me.playerId ? ` · ${secondsHtml(state.autoActionAt)}` : ''}</h2>
     <div class="ask-actions">
       <button class="action-btn hit" data-action="hit" title="${t('Draw')} (H)">
         ${icon('hit')}<b>${t('Draw')}</b><span>${atRisk ? t('risk your {n}', { n: pts }) : t('one more card')}</span>
@@ -1494,8 +1540,25 @@ function leaveBody() {
     <p class="muted" style="font-size:12.5px;line-height:1.55;font-weight:700;margin:0">${t("Your seat stays on the table and the server will auto-play your turns. You won't be able to reclaim it from this browser.")}</p>`;
 }
 
+// Whoever may deal the next round: the host, or in a matched game a player with
+// nobody else to wait for. A finished matched game is not played again.
+function canAdvance() {
+  if (!state || !['roundEnd', 'gameEnd'].includes(state.phase)) return false;
+  if (!state.match) return state.hostId === me?.playerId;
+  return state.phase === 'roundEnd' && state.players.filter((p) => p.connected && !p.isBot).length === 1;
+}
+
 function resultsActionsHtml() {
   if (!state) return '';
+  if (state.match) {
+    if (state.phase === 'gameEnd') {
+      return `<button class="btn btn-primary btn-lg" data-action="rematch" ${ui.busy ? 'disabled' : ''}>${t('New game')}</button>`;
+    }
+    const wait = state.matchIn != null
+      ? `<span class="results-wait"><span class="sr-only">${t('Next round')}</span>${icon('hourglass')}${secondsHtml(state.matchAt)}</span>`
+      : '';
+    return wait + (canAdvance() ? nextRoundHtml() : '');
+  }
   const isHost = state.hostId === me?.playerId;
   if (!isHost) {
     const host = playerById(state.hostId);
@@ -1506,6 +1569,10 @@ function resultsActionsHtml() {
       <button class="btn btn-primary btn-lg" data-action="play-again" aria-label="${t('Play again')}" title="${t('Play again')} (${t('Space')})" ${ui.busy ? 'disabled' : ''}>${icon('refresh')}</button>
       <button class="btn btn-lg" data-action="to-lobby" aria-label="${t('Back to the lobby')}" title="${t('Back to the lobby')}" ${ui.busy ? 'disabled' : ''}>${icon('users')}</button>`;
   }
+  return nextRoundHtml();
+}
+
+function nextRoundHtml() {
   const label = state.tieBreak ? t('Sudden-death round') : t('Next round');
   return `<button class="btn btn-primary btn-lg" data-action="next-round" aria-label="${label}" title="${label} (${t('Space')})" ${ui.busy ? 'disabled' : ''}>${icon('arrow')}</button>`;
 }
@@ -2212,6 +2279,15 @@ async function toggleSound() {
   render();
 }
 
+// Leave a finished matched game and look for the next one.
+async function rematch() {
+  if (ui.busy) return;
+  const name = me?.name || ui.nameValue;
+  await confirmLeave();
+  ui.nameValue = name;
+  await submitEntry(true);
+}
+
 async function confirmLeave() {
   ui.busy = true;
   const res = await emitAck('room:leave', {});
@@ -2292,6 +2368,20 @@ document.addEventListener('click', (e) => {
     if (ui.busy) return;
     playSound('click');
     doAction('lobby:target', { target: Number(el.dataset.target) });
+    return;
+  }
+  if (action === 'match') {
+    submitEntry(true);
+    return;
+  }
+  if (action === 'match-bots') {
+    if (ui.busy) return;
+    playSound('click');
+    doAction('match:bots', {});
+    return;
+  }
+  if (action === 'rematch') {
+    rematch();
     return;
   }
   if (action === 'add-bot') {
@@ -2409,7 +2499,7 @@ document.addEventListener('keydown', (e) => {
   // Space triggers the host's primary round/game-end action. Handled even when a
   // button has focus, so it never triggers some other focused button by accident.
   if (e.key === ' ' || e.code === 'Space') {
-    if (state?.hostId === me?.playerId && !fxActive() && !ui.busy) {
+    if (canAdvance() && !fxActive() && !ui.busy) {
       if (state?.phase === 'roundEnd') {
         e.preventDefault();
         if (e.repeat) return;

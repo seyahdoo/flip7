@@ -22,7 +22,7 @@ before(async () => {
   url = `http://127.0.0.1:${port}`;
   server = spawn(process.execPath, ['server.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', HOST_TRANSFER_MS: '600' },
+    env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', HOST_TRANSFER_MS: '600', MATCH_START_MS: '400', MATCH_ROUND_MS: '300', MATCH_TURN_MS: '250' },
     stdio: ['ignore', 'pipe', 'ignore'],
   });
   await once(server.stdout, 'data');
@@ -136,4 +136,84 @@ test('a rematch is distinguishable from the previous game', async () => {
   await send(s, 'game:to-lobby');
   await send(s, 'game:start');
   await until(() => s.state?.gameId > firstGame, 'gameId did not change');
+});
+
+// Leave no waiting room behind for the next test to be matched into.
+const leave = (...all) => Promise.all(all.map((s) => send(s, 'room:leave')));
+
+test('matchmaking brings strangers together and starts without a host', async () => {
+  const [host, a, b, c] = await Promise.all([client(), client(), client(), client()]);
+  const own = await send(host, 'room:create', { name: 'Private' });
+  const first = await send(a, 'room:match', { name: 'Ada' });
+  assert.notEqual(first.code, own.code, 'matched into a private room');
+  assert.equal(a.state.matchIn, null, 'counting down with one player');
+  const second = await send(b, 'room:match', { name: 'ada' });
+  assert.equal(second.code, first.code);
+  assert.deepEqual(b.state.players.map((p) => p.name), ['Ada', 'ada 2']);
+  assert.ok(a.state.matchIn > 0);
+  assert.equal(a.state.hostId, null);
+  assert.equal((await send(a, 'game:start')).ok, false, 'nobody hosts a matched room');
+  await until(() => a.state.phase !== 'lobby', 'the game never started');
+  // A running game takes no one in.
+  const third = await send(c, 'room:match', { name: 'Cy' });
+  assert.notEqual(third.code, first.code);
+  await leave(host, a, b, c);
+});
+
+test('the countdown stops when a matched player leaves', async () => {
+  const [a, b] = await Promise.all([client(), client()]);
+  await send(a, 'room:match', { name: 'Ada' });
+  await send(b, 'room:match', { name: 'Bo' });
+  await leave(b);
+  await sleep(600);
+  assert.equal(a.state.phase, 'lobby');
+  assert.equal(a.state.matchIn, null);
+  await leave(a);
+});
+
+test('a full waiting room starts, and the next player gets a new one', async () => {
+  const all = await Promise.all(Array.from({ length: 7 }, client));
+  const codes = [];
+  for (const [i, s] of all.entries()) codes.push((await send(s, 'room:match', { name: `P${i}` })).code);
+  assert.equal(new Set(codes.slice(0, 6)).size, 1);
+  assert.notEqual(codes[6], codes[0]);
+  await leave(...all);
+});
+
+test('idle matched players are played for, and rounds follow by themselves', async () => {
+  const [a, b] = await Promise.all([client(), client()]);
+  await send(a, 'room:match', { name: 'Ada' });
+  await send(b, 'room:match', { name: 'Bo' });
+  let sawTurnTimer = false;
+  a.on('state', (s) => {
+    sawTurnTimer ||= s.autoActionIn > 0 && s.players.every((p) => p.connected);
+  });
+  for (let i = 0; i < 300 && !(a.state?.round >= 2); i++) await sleep(50);
+  assert.ok(a.state.round >= 2, 'the second round never came');
+  assert.ok(sawTurnTimer);
+  await leave(a, b);
+});
+
+test('someone waiting alone can play bots, but only while alone', async () => {
+  const [a, b] = await Promise.all([client(), client()]);
+  await send(a, 'room:match', { name: 'Ada' });
+  await send(b, 'room:match', { name: 'Bo' });
+  assert.equal((await send(a, 'match:bots')).ok, false);
+  await leave(b);
+  assert.equal((await send(a, 'match:bots')).ok, true);
+  await until(() => a.state.phase !== 'lobby', 'no game with bots');
+  assert.equal(a.state.players.filter((p) => p.isBot).length, 3);
+  await leave(a);
+});
+
+test('a private game never plays for someone who is connected', async () => {
+  const s = await client();
+  await send(s, 'room:create', { name: 'Host' });
+  await send(s, 'lobby:add-bot');
+  assert.equal((await send(s, 'match:bots')).ok, false);
+  await send(s, 'game:start');
+  await until(() => s.state?.gameId, 'no game state');
+  await sleep(600);
+  assert.equal(s.state.autoActionIn, null);
+  assert.equal(s.state.matchIn, null);
 });

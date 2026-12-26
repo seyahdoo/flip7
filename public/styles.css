@@ -693,6 +693,28 @@ a {
 .entry .btn-primary {
   margin-top: 6px;
 }
+.entry-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 9px;
+  font-size: 12px;
+  font-weight: 800;
+  color: rgba(26, 23, 19, 0.52);
+}
+.entry-or::before,
+.entry-or::after {
+  content: '';
+  flex: 1;
+  border-top: 2px dashed rgba(26, 23, 19, 0.16);
+}
+.entry-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(26, 23, 19, 0.58);
+  text-align: center;
+}
 .entry-foot {
   display: flex;
   align-items: center;
@@ -1789,6 +1811,12 @@ body:has(.ask) .toasts {
   align-items: center;
   gap: 12px;
   margin-bottom: 26px;
+}
+.lobby.match {
+  width: min(680px, 100%);
+}
+.match .player-list {
+  margin-top: 18px;
 }
 .lobby-hero {
   display: grid;
@@ -3089,6 +3117,11 @@ body.shake .app {
   align-items: center;
   gap: 10px;
   color: rgba(255, 248, 232, 0.75);
+}
+.results-wait b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 24px;
 }
 .results-wait > .icon {
   width: 30px;
