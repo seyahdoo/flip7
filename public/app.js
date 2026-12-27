@@ -1149,7 +1149,7 @@ function playerHtml(p) {
         <div class="mods-row">${others.map(extraCardHtml).join('')}</div>
         <div class="num-row" title="${t('{n} of 7 number cards', { n: nums.length })}">
           ${nums.map((c) => cardHtml(c, dup !== undefined && c.value === dup ? 'dup' : '')).join('')}
-          ${Array.from({ length: Math.max(0, 7 - nums.length) }, (_, i, last = nums.length + i === 6) => `<span class="card-slot${last ? ' last' : ''}" aria-hidden="true">${last ? '7' : ''}</span>`).join('')}
+          ${Array.from({ length: Math.max(0, 7 - nums.length) }, (_, i, last = nums.length + i === 6) => `<span class="card-slot${last ? ' last' : ''}" aria-hidden="true">${last ? `${icon('star')}<b>+15</b>` : ''}</span>`).join('')}
           <span class="sr-only">${say('{n} of 7 number cards', { n: nums.length })}</span>
         </div>
       </div>

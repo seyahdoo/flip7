@@ -2913,15 +2913,22 @@ body.shake .app {
   border: 1.5px dashed rgba(26, 23, 19, 0.25);
   border-radius: 6px;
 }
-/* The slot that completes a Flip 7 */
+/* The slot that completes a Flip 7. It is as empty as the others and shows the
+   bonus to win, with no big number: that would look like a card. */
 .card-slot.last {
-  display: grid;
-  place-items: center;
-  border-color: var(--yellow-deep);
-  background: rgba(255, 211, 54, 0.22);
-  color: rgba(26, 23, 19, 0.35);
-  font-family: var(--display);
-  font-size: calc(var(--w) * 0.54);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  color: rgba(26, 23, 19, 0.6);
+  font-size: calc(var(--w) * 0.32);
+  line-height: 1;
+}
+.card-slot.last .icon {
+  width: calc(var(--w) * 0.56);
+  height: calc(var(--w) * 0.56);
+  color: var(--yellow-deep);
 }
 .player.status-busted .num-row .card.dup {
   opacity: 1;
@@ -2955,14 +2962,16 @@ body.shake .app {
   font-weight: 400;
 }
 .player.is-close .card-slot.last {
-  border: 2px solid var(--orange);
-  background: var(--yellow);
+  border: 2px dashed var(--orange);
   color: var(--ink);
+}
+.player.is-close .card-slot.last .icon {
+  color: var(--orange);
   animation: lastSlot 0.8s ease-in-out infinite;
 }
 @keyframes lastSlot {
   50% {
-    transform: scale(1.1);
+    transform: scale(1.25);
   }
 }
 .target-badge {
