@@ -860,11 +860,11 @@ const PICTURES = {
   away: () => pictureRow(icon('offline'), icon('arrow'), icon('bot')),
 };
 
-function langPickerHtml() {
+function langPickerHtml(cls = '') {
   const options = Object.entries(LANGUAGES)
     .map(([code, name]) => `<option value="${code}" lang="${code}" ${code === lang ? 'selected' : ''}>${name}</option>`)
     .join('');
-  return `<label class="lang-pick" title="${t('Language')}">${icon('globe', 'icon icon-sm')}<select data-lang-pick aria-label="${say('Language')}">${options}</select></label>`;
+  return `<label class="lang-pick ${cls}" title="${t('Language')}">${icon('globe', 'icon icon-sm')}<select data-lang-pick aria-label="${say('Language')}">${options}</select></label>`;
 }
 
 async function applyLang(code) {
@@ -899,6 +899,7 @@ function lobbyTopHtml() {
     <div class="lobby-top">
       <div class="gamebar-logo">FLIP<span>7</span></div>
       <div class="gamebar-spacer"></div>
+      ${langPickerHtml('btn btn-icon btn-sm')}
       <button class="btn btn-icon btn-sm" data-action="open-rules" aria-label="${say('How to play')}" title="${t('How to play')}">${icon('help', 'icon icon-sm')}</button>
       <button class="btn btn-icon btn-sm" data-action="leave" aria-label="${say('Leave room')}" title="${t('Leave room')}">${icon('exit', 'icon icon-sm')}</button>
     </div>`;
@@ -1030,6 +1031,7 @@ function gameHtml(patching = false) {
         <button class="btn btn-icon btn-sm sound-btn" data-action="toggle-sound" aria-label="${ui.sound ? say('Mute sounds') : say('Enable sounds')}" aria-pressed="${ui.sound}" title="${ui.sound ? t('Mute sounds') : t('Enable sounds')}">
           ${icon(ui.sound ? 'volume' : 'mute', 'icon icon-sm')}
         </button>
+        ${langPickerHtml('btn btn-icon btn-sm')}
         <button class="btn btn-icon btn-sm" data-action="open-rules" aria-label="${say('How to play')}" title="${t('How to play')}">${icon('help', 'icon icon-sm')}</button>
         <button class="btn btn-icon btn-sm" data-action="leave" aria-label="${say('Leave game')}" title="${t('Leave game')}">${icon('exit', 'icon icon-sm')}</button>
       </div>
@@ -2468,8 +2470,12 @@ document.addEventListener('change', async (e) => {
       /* private mode */
     }
     render();
-    // The picker was drawn again, so give it back the focus.
-    document.querySelector(ui.modal ? '.sheet [data-lang-pick]' : '[data-lang-pick]')?.focus();
+    // The help has its own picker, so keep them all on the same language.
+    for (const pick of document.querySelectorAll('[data-lang-pick]')) pick.value = lang;
+    // The picker was drawn again, so give it back the focus. Not in the game, where
+    // the B for stop would pick Bahasa Indonesia.
+    if (ui.screen === 'game' && !ui.modal) e.target.blur();
+    else document.querySelector(ui.modal ? '.sheet [data-lang-pick]' : '[data-lang-pick]')?.focus();
   }
 });
 
